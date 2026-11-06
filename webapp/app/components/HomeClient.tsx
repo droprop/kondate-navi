@@ -43,8 +43,12 @@ export default function HomeClient({
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [deviceOS, setDeviceOS] = useState<'ios' | 'android' | 'other'>('other');
   const [previewFacilityIdx, setPreviewFacilityIdx] = useState(0);
+  const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
+    setIsMounted(true);
+    setCurrentDate(new Date());
+
     const savedSchool = localStorage.getItem('selectedSchool');
     if (savedSchool && SCHOOL_MAPPING[savedSchool]) {
       setSelectedSchool(savedSchool);
@@ -317,6 +321,7 @@ export default function HomeClient({
         {viewMode === 'today' ? (
           <TodayView
             currentDate={currentDate}
+            isMounted={isMounted}
             displayMenu={displayMenu}
             selectedSchool={selectedSchool}
             loading={loading}

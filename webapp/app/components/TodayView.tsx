@@ -6,6 +6,7 @@ import { DailyMenu, sortMenuItems, parseMenuItem } from '../lib/menu';
 
 interface TodayViewProps {
   currentDate: Date;
+  isMounted?: boolean;
   displayMenu: DailyMenu | undefined;
   selectedSchool: string;
   loading?: boolean;
@@ -15,6 +16,7 @@ interface TodayViewProps {
 
 export default function TodayView({
   currentDate,
+  isMounted = true,
   displayMenu,
   selectedSchool,
   loading = false,
@@ -32,7 +34,10 @@ export default function TodayView({
         >
           <ChevronLeft size={28} />
         </button>
-        <div className="text-center flex flex-col items-center">
+        <div
+          key={isMounted ? 'client' : 'server'}
+          className="text-center flex flex-col items-center"
+        >
           <div
             suppressHydrationWarning
             className="font-en text-[11px] font-black text-stone-500 uppercase tracking-widest leading-none mb-1"
