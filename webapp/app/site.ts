@@ -1,1 +1,1 @@
-export const SITE_URL = "https://kondateboard.rndesk.com";
+export const SITE_URL = "https://kondate-navi.web.app";

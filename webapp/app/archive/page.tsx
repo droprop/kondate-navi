@@ -10,12 +10,12 @@ export const metadata: Metadata = {
   title: '浦安市の給食献立 月別一覧（小学校・中学校の献立予定表）｜こんだてボード',
   description:
     '浦安市立の小学校（第一調理場・第二調理場）および中学校（第三調理場）の月別給食献立予定表アーカイブです。各月の毎日のメニュー、お箸の要否、栄養価（カロリー・塩分・タンパク質・脂質）、使用食材一覧を確認できます。',
-  alternates: { canonical: '/archive' },
+  alternates: { canonical: '/archive/' },
   openGraph: {
     title: '浦安市の給食献立 月別一覧｜こんだてボード',
     description:
       '浦安市立の小学校17校・中学校の月別給食献立予定表一覧。毎日のメニュー・栄養価・食材を掲載。',
-    url: `${SITE_URL}/archive`,
+    url: `${SITE_URL}/archive/`,
     type: 'website',
   },
 };
@@ -62,7 +62,7 @@ export default function ArchiveIndexPage() {
         '@type': 'ListItem',
         position: 2,
         name: '月別の給食献立一覧',
-        item: `${SITE_URL}/archive`,
+        item: `${SITE_URL}/archive/`,
       },
     ],
   };

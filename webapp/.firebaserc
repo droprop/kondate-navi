@@ -6,10 +6,10 @@
     "kondate-navi": {
       "hosting": {
         "app": [
-          "kondateboard"
+          "kondate-navi"
         ],
         "legacy": [
-          "kondate-navi"
+          "kondateboard"
         ]
       }
     }

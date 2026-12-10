@@ -1,6 +1,6 @@
 # フロントエンド詳細設計書（こんだてボード）
 
-ユーザーが直接触れるWebアプリケーション・PWAの設計詳細です。Next.js 16（App Router）を採用し、モバイルでの軽快な操作性とSEO性能を両立させています。アプリ本体は `https://kondateboard.rndesk.com/` で公開しています。
+ユーザーが直接触れるWebアプリケーション・PWAの設計詳細です。Next.js 16（App Router）を採用し、モバイルでの軽快な操作性とSEO性能を両立させています。アプリ本体は `https://kondate-navi.web.app/` で公開しています。
 
 ---
 

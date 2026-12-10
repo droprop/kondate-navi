@@ -18,7 +18,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  alternates: { canonical: '/' },
+  alternates: { canonical: `${SITE_URL}/` },
   title: "浦安市の給食献立 - こんだてボード｜今日・今月の小中学校メニュー予定表",
   description: "浦安市の小学校（全17校・第一/第二調理場）・中学校（第三調理場）の給食献立をPDFなしでスマホから1秒確認！今日・明日のメニュー、お箸の要否、栄養価や食材（三色食品群）がすぐわかる保護者運営の無料献立表アプリです。",
   keywords: ["浦安市", "給食", "献立", "献立表", "小学校", "中学校", "今日", "メニュー", "千鳥学校給食センター", "第一調理場", "第二調理場", "第三調理場"],
@@ -60,11 +60,9 @@ export default function RootLayout({
     <html lang="ja" className={outfit.variable} suppressHydrationWarning>
       <head>
         {/*
-          Firebase Hosting は kondate-navi.web.app / kondate-navi.firebaseapp.com でも
-          同一の内容を配信してしまい、Google が旧ホストを正規 URL に選んで
-          カスタムドメイン側がインデックスから外れる。firebase.json はホスト名で
-          リダイレクトを分岐できないため、正規ホスト以外はここで送り返す。
-          描画前に実行させたいので next/script ではなくインラインで置く。
+          Firebase Hosting は kondate-navi.firebaseapp.com でも同一内容を配信するため、
+          正規ホスト（kondate-navi.web.app）以外のアクセスは localhost 等を除き
+          正規ホストへ送り返す。描画前に実行させたいので next/script ではなくインラインで置く。
         */}
         <script
           dangerouslySetInnerHTML={{

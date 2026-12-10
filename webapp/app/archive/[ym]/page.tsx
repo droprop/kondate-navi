@@ -31,11 +31,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title,
     description,
-    alternates: { canonical: `/archive/${ym}` },
+    alternates: { canonical: `/archive/${ym}/` },
     openGraph: {
       title,
       description,
-      url: `${SITE_URL}/archive/${ym}`,
+      url: `${SITE_URL}/archive/${ym}/`,
       type: 'article',
     },
   };
@@ -69,13 +69,13 @@ export default async function ArchiveMonthPage({ params }: PageProps) {
         '@type': 'ListItem',
         position: 2,
         name: '月別の給食献立一覧',
-        item: `${SITE_URL}/archive`,
+        item: `${SITE_URL}/archive/`,
       },
       {
         '@type': 'ListItem',
         position: 3,
         name: `${year}年${month}月の給食献立`,
-        item: `${SITE_URL}/archive/${ym}`,
+        item: `${SITE_URL}/archive/${ym}/`,
       },
     ],
   };

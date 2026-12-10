@@ -3,7 +3,8 @@
     {
       "target": "app",
       "public": "out",
-      "cleanUrls": true,
+      "cleanUrls": false,
+      "trailingSlash": true,
       "ignore": [
         "firebase.json",
         "**/.*",
@@ -13,16 +14,25 @@
     {
       "target": "legacy",
       "public": "legacy-redirect",
-      "redirects": [
+      "headers": [
         {
-          "source": "/",
-          "destination": "https://kondateboard.rndesk.com/",
-          "type": 301
-        },
+          "source": "**",
+          "headers": [
+            {
+              "key": "X-Robots-Tag",
+              "value": "noindex, nofollow"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        }
+      ],
+      "rewrites": [
         {
-          "source": "/:rest*",
-          "destination": "https://kondateboard.rndesk.com/:rest",
-          "type": 301
+          "source": "**",
+          "destination": "/index.html"
         }
       ]
     }

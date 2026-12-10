@@ -14,12 +14,12 @@ export const metadata: Metadata = {
   title: 'こんだてボードについて｜浦安市の給食献立アプリの使い方と対応校',
   description:
     '浦安市立の小学校17校・中学校の給食献立を確認できる非公式アプリ「こんだてボード」の説明ページです。対応している学校の一覧、使い方、献立データの作り方、よくある質問を掲載しています。',
-  alternates: { canonical: '/about' },
+  alternates: { canonical: '/about/' },
   openGraph: {
     title: 'こんだてボードについて｜浦安市の給食献立アプリ',
     description:
       '浦安市立の小学校17校・中学校の給食献立を確認できる非公式アプリの説明ページ。対応校一覧・使い方・よくある質問。',
-    url: `${SITE_URL}/about`,
+    url: `${SITE_URL}/about/`,
     type: 'article',
   },
 };
@@ -87,7 +87,7 @@ export default function AboutPage() {
           '@type': 'ListItem',
           position: 2,
           name: 'こんだてボードについて',
-          item: `${SITE_URL}/about`,
+          item: `${SITE_URL}/about/`,
         },
       ],
     },
