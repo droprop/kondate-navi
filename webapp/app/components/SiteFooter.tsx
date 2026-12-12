@@ -24,21 +24,45 @@ export default function SiteFooter() {
       <p className="text-[11px] font-medium text-stone-600">
         保護者が運営する、浦安市の非公式アプリです。
       </p>
-      {/* /about および /archive への導線。ユーザーの入口であると同時に、クローラーの巡回経路にもなる */}
-      <nav aria-label="サイト案内リンク" className="flex items-center justify-center gap-3 text-[11px]">
-        <Link
-          href="/about"
-          className="font-bold text-stone-600 underline decoration-stone-400 underline-offset-2 hover:text-orange-600"
-        >
-          このアプリについて・対応校
-        </Link>
-        <span className="text-stone-300" aria-hidden="true">|</span>
-        <Link
-          href="/archive"
-          className="font-bold text-stone-600 underline decoration-stone-400 underline-offset-2 hover:text-orange-600"
-        >
-          月別の献立一覧
-        </Link>
+      {/* 調理場別・案内ページ・月別アーカイブへの導線。ユーザーの入口であると同時に、クローラーの巡回経路にもなる */}
+      <nav aria-label="サイト案内リンク" className="space-y-1.5 text-[11px]">
+        <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+          <Link
+            href="/facility/1/"
+            className="font-bold text-stone-600 underline decoration-stone-400 underline-offset-2 hover:text-orange-600"
+          >
+            第一調理場(小)
+          </Link>
+          <span className="text-stone-300" aria-hidden="true">|</span>
+          <Link
+            href="/facility/2/"
+            className="font-bold text-stone-600 underline decoration-stone-400 underline-offset-2 hover:text-orange-600"
+          >
+            第二調理場(小)
+          </Link>
+          <span className="text-stone-300" aria-hidden="true">|</span>
+          <Link
+            href="/facility/3/"
+            className="font-bold text-stone-600 underline decoration-stone-400 underline-offset-2 hover:text-orange-600"
+          >
+            第三調理場(中)
+          </Link>
+        </div>
+        <div className="flex items-center justify-center gap-3">
+          <Link
+            href="/about/"
+            className="font-bold text-stone-600 underline decoration-stone-400 underline-offset-2 hover:text-orange-600"
+          >
+            このアプリについて・対応校
+          </Link>
+          <span className="text-stone-300" aria-hidden="true">|</span>
+          <Link
+            href="/archive/"
+            className="font-bold text-stone-600 underline decoration-stone-400 underline-offset-2 hover:text-orange-600"
+          >
+            月別の献立一覧
+          </Link>
+        </div>
       </nav>
       <a
         href="https://forms.gle/tWGr4133CAUkTfdLA"

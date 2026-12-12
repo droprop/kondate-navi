@@ -12,7 +12,23 @@
       ]
     },
     {
-      "target": "legacy",
+      "target": "legacy-navi",
+      "public": "legacy-redirect",
+      "redirects": [
+        {
+          "source": "/",
+          "destination": "https://kondateboard.rndesk.day/",
+          "type": 301
+        },
+        {
+          "source": "/:rest*",
+          "destination": "https://kondateboard.rndesk.day/:rest",
+          "type": 301
+        }
+      ]
+    },
+    {
+      "target": "legacy-rndesk",
       "public": "legacy-redirect",
       "headers": [
         {

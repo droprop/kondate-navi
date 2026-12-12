@@ -2,9 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ChevronLeft, ChevronRight, UtensilsCrossed, Smartphone, Calendar } from 'lucide-react';
-import { getAvailableMonths, getMonthMenus, FACILITIES } from '../../lib/archive';
+import {
+  getAvailableMonths,
+  getMonthMenus,
+  getFacilityMonthStats,
+  FACILITIES,
+} from '../../lib/archive';
 import { sortMenuItems, parseMenuItem } from '../../lib/menu';
-import { SITE_URL } from '../../site';
+import { SITE_URL, SITE_NAME, buildPageSocialMeta } from '../../site';
 import SiteFooter from '../../components/SiteFooter';
 
 interface PageProps {
@@ -20,24 +25,24 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const data = getMonthMenus(ym);
   if (!data) {
     return {
-      title: '献立データが見つかりません｜こんだてボード',
+      title: `献立データが見つかりません｜${SITE_NAME}`,
     };
   }
 
   const { year, month } = data.meta;
-  const title = `浦安市の給食献立（${year}年${month}月）小学校・中学校の全メニューと栄養価｜こんだてボード`;
-  const description = `${year}年${month}月の浦安市立小学校（第一調理場・第二調理場 全17校）および中学校（第三調理場）の給食献立予定表です。毎日のメニュー、お箸の要否、エネルギー・塩分などの栄養価、三色食品群の食材一覧を掲載しています。`;
+  const title = `【${year}年${month}月】浦安市の給食献立表（小・中学校 全調理場）｜${SITE_NAME}`;
+  const description = `【PDF不要】${year}年${month}月の浦安市立小学校（第一・第二調理場 全17校）・中学校（第三調理場 全9校）の給食献立予定表。毎日のメニュー、お箸が必要な日、エネルギー・塩分などの栄養価、三色食品群の食材一覧を掲載しています。`;
 
   return {
     title,
     description,
     alternates: { canonical: `/archive/${ym}/` },
-    openGraph: {
+    ...buildPageSocialMeta({
       title,
       description,
-      url: `${SITE_URL}/archive/${ym}/`,
+      path: `/archive/${ym}/`,
       type: 'article',
-    },
+    }),
   };
 }
 
@@ -91,7 +96,7 @@ export default async function ArchiveMonthPage({ params }: PageProps) {
         <div className="max-w-md mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
             <Link
-              href="/archive"
+              href="/archive/"
               aria-label="月別一覧へ戻る"
               className="p-1.5 -ml-1.5 text-orange-500 rounded-full hover:bg-orange-50 active:scale-95 transition shrink-0"
             >
@@ -168,6 +173,7 @@ export default async function ArchiveMonthPage({ params }: PageProps) {
           const facilityMenus = data.menus
             .filter((m) => m.facility_name === facility.facilityName)
             .sort((a, b) => a.date - b.date);
+          const stats = getFacilityMonthStats(facilityMenus);
 
           return (
             <section
@@ -177,10 +183,18 @@ export default async function ArchiveMonthPage({ params }: PageProps) {
                 facilityIdx > 0 ? 'cv-auto' : ''
               }`}
             >
-              <div className="border-b border-stone-100 pb-3 space-y-1.5">
-                <span className="inline-block text-[11px] font-bold text-orange-600 bg-orange-50 px-2.5 py-0.5 rounded-full">
-                  {year}年{month}月 献立予定表
-                </span>
+              <div className="border-b border-stone-100 pb-3 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="inline-block text-[11px] font-bold text-orange-600 bg-orange-50 px-2.5 py-0.5 rounded-full">
+                    {year}年{month}月 献立予定表
+                  </span>
+                  <Link
+                    href={`/facility/${facility.id}/`}
+                    className="text-[11px] font-bold text-orange-600 hover:underline"
+                  >
+                    {facility.plainName}の最新献立・対象校ページ →
+                  </Link>
+                </div>
                 <h2 className="text-base font-bold text-stone-800 tracking-tight">
                   {facility.shortName}の給食献立
                 </h2>
@@ -188,6 +202,16 @@ export default async function ArchiveMonthPage({ params }: PageProps) {
                   <strong className="text-stone-600">対象校：</strong>
                   {facility.schools.join('・')}
                 </p>
+                {stats.totalDays > 0 && (
+                  <p className="text-[11px] text-stone-600 bg-stone-50 rounded-xl px-3 py-2 border border-stone-100 leading-relaxed">
+                    <strong className="text-orange-700">
+                      🥢 お箸が必要な日（全{stats.chopstickDates.length}日）：
+                    </strong>
+                    {stats.chopstickDates.length > 0
+                      ? stats.chopstickDates.map((d) => `${d.date}日(${d.dayOfWeek})`).join('・')
+                      : '今月はなし'}
+                  </p>
+                )}
               </div>
 
               {facilityMenus.length > 0 ? (
@@ -281,7 +305,7 @@ export default async function ArchiveMonthPage({ params }: PageProps) {
         >
           {olderMonth ? (
             <Link
-              href={`/archive/${olderMonth.ym}`}
+              href={`/archive/${olderMonth.ym}/`}
               className="flex items-center gap-1.5 px-4 py-2.5 bg-white border border-stone-200 rounded-2xl text-xs font-bold text-stone-600 hover:border-orange-200 hover:text-orange-600 transition shadow-sm"
             >
               <ChevronLeft size={16} />
@@ -294,7 +318,7 @@ export default async function ArchiveMonthPage({ params }: PageProps) {
           )}
 
           <Link
-            href="/archive"
+            href="/archive/"
             className="flex items-center gap-1 px-3.5 py-2.5 bg-stone-100 rounded-2xl text-xs font-bold text-stone-600 hover:bg-stone-200 transition"
           >
             <Calendar size={14} />
@@ -303,7 +327,7 @@ export default async function ArchiveMonthPage({ params }: PageProps) {
 
           {newerMonth ? (
             <Link
-              href={`/archive/${newerMonth.ym}`}
+              href={`/archive/${newerMonth.ym}/`}
               className="flex items-center gap-1.5 px-4 py-2.5 bg-white border border-stone-200 rounded-2xl text-xs font-bold text-stone-600 hover:border-orange-200 hover:text-orange-600 transition shadow-sm"
             >
               <span>

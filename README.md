@@ -1,6 +1,6 @@
 # 🍱 浦安市の給食献立 - こんだてボード (浦安市 小・中学校 給食非公式ポータル)
 
-👉 **[こんだてボード](https://kondate-navi.web.app/)** （本番環境）
+👉 **[こんだてボード](https://kondateboard.rndesk.day/)** （本番環境）
 
 ## 📌 プロジェクト概要
 浦安市の学校給食（小学校 全17校 & 中学校 全10校相当）の献立PDFを毎月自動でダウンロードし、GeminiのAIパワーを使って構造化データ（JSON）に変換。Firebase上のモダンなWebアプリ（Next.js）でスマホからサクサク見れるようにするPWA対応アプリです。
@@ -35,7 +35,7 @@ python src\run_pipeline.py --year 2026 --month 4 --push
 5. 完成したJSONを GitHub Pages の公開ディレクトリへ反映し、同時に Next.js の静的ページ（月別アーカイブ `/archive/YYYY-M` や `sitemap.xml` を含む）を再ビルドして Firebase Hosting へ自動デプロイします。
 
 スクリプトが「Pipeline Processing Complete」と表示したら運用完了です。
-[浦安市の給食献立 - こんだてボード](https://kondate-navi.web.app/) で最新の年月が表示されるか確認してください。
+[浦安市の給食献立 - こんだてボード](https://kondateboard.rndesk.day/) で最新の年月が表示されるか確認してください。
 
 ---
 
@@ -49,24 +49,26 @@ npm run build
 npx firebase deploy --only hosting
 ```
 
-## 🌐 Hosting の構成（2サイト構成・触る前に読むこと）
+## 🌐 Hosting の構成（3サイト構成・触る前に読むこと）
 
-`firebase.json` はホスト名でリダイレクトを分岐できないため、Hosting を **2つのサイト**に分けています。上のデプロイコマンドは両方をまとめて反映します。
+`firebase.json` はホスト名でリダイレクトを分岐できないため、Hosting を **3つのサイト**に分けています。上のデプロイコマンドはすべてをまとめて反映します。
 
 | ターゲット | サイト | 配信するもの |
 | --- | --- | --- |
-| `app` | `kondate-navi` | アプリ本体（`kondate-navi.web.app` / `.firebaseapp.com`） |
-| `legacy` | `kondateboard` | 旧 `kondateboard.rndesk.com`。**`noindex, nofollow` ＋ JS 転送のみ** |
+| `app` | `kondateboard-day` | アプリ本体（`kondateboard.rndesk.day` を割り当て） |
+| `legacy-navi` | `kondate-navi` | 旧 `kondate-navi.web.app` / `.firebaseapp.com`。**HTTP 301 リダイレクトのみ**（SEO 引き継ぎ用） |
+| `legacy-rndesk` | `kondateboard` | 旧 `kondateboard.rndesk.com`。**`noindex, nofollow` ＋ JS 転送のみ**（HTTP 301 禁止） |
 
-### ⚠️ `kondateboard.rndesk.com` から HTTP 301 を張らないこと
+### ⚠️ 移行・リダイレクト運用上の注意
 
-2026-08-18 に一度 `kondateboard.rndesk.com` へ移転したものの、親ドメイン `rndesk.com` の取得前（2022〜2023年）のスパム履歴によりインデックスが拒否されていたため、2026-12-10 に `kondate-navi.web.app` 運用へ切り戻しました。
+2026-12-13 にクリーンな新規ドメイン `kondateboard.rndesk.day` へ移転しました。
 
-- **旧カスタムドメイン（`kondateboard.rndesk.com`）から `kondate-navi.web.app` への HTTP 301 リダイレクトは禁止**です。スパム履歴のあるドメインから 301 を張ると、悪評価まで引き継ぐリスクがあります
-- そのため `legacy`（`kondateboard`）では `X-Robots-Tag: noindex, nofollow` と `legacy-redirect/index.html` の JS 転送＋`rel="nofollow"` リンクのみを配信し、人間・PWA 利用者だけを `kondate-navi.web.app` へ誘導しています
-- `legacy-redirect/robots.txt` は `Allow: /` にしておき、Googlebot が `noindex` ヘッダを読んで旧 URL をインデックスから安全に外せる状態を維持してください
+- **`legacy-navi`（`kondate-navi.web.app`）の 301 リダイレクトは最低 180 日（2027-06 まで）、できれば 1 年以上維持**してください。消すと検索評価の引き継ぎが切れます
+- **旧 `kondateboard.rndesk.com`（`legacy-rndesk`）からは絶対に HTTP 301 を張らないでください**（`rndesk.com` 取得前の 2022〜2023 年スパム履歴による悪評価伝播を防ぐため、`X-Robots-Tag: noindex, nofollow` ＋ JS 転送のみとしています）
+- `legacy-redirect/robots.txt` は `Allow: /` のままにし、Googlebot が `noindex` ヘッダを読める状態を維持してください
+- リダイレクトの `source` は Firebase 記法の `/:rest*`（`:splat` は無効、`/**` はルート `/` に一致しないため `/` を併記）
 - 検証で `?cb=...` のようなクエリを付けるとキャッシュを回避してしまい、Googlebot が見る素の URL の状態を見落とします。素の URL で確認すること
-- 将来クリーンな独自ドメインへ再移行する場合は、[独自ドメイン移行ガイド](docs/domain_migration_guide.md) のチェックリストに沿って進めてください
+- 将来さらに別ドメインへ移行する場合は、[独自ドメイン移行ガイド](docs/domain_migration_guide.md) のチェックリストに沿って進めてください
 
 ## 📊 アクセス解析について
 - **Google Analytics (GA4)** が連携されています。

@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ChevronLeft, UtensilsCrossed } from 'lucide-react';
-import { SCHOOL_CATEGORIES } from '../lib/schools';
-import { SITE_URL } from '../site';
+import { FACILITIES } from '../lib/archive';
+import { SITE_URL, SITE_NAME, buildPageSocialMeta } from '../site';
 
 /**
  * アプリ本体（/）はクライアント側で献立を取得するため、静的HTMLには本文がほとんど含まれない。
@@ -10,28 +10,21 @@ import { SITE_URL } from '../site';
  * インデックス対象の本文を確保する。CSSで隠す方法はクローキング扱いになるため取らない。
  */
 
-export const metadata: Metadata = {
-  title: 'こんだてボードについて｜浦安市の給食献立アプリの使い方と対応校',
-  description:
-    '浦安市立の小学校17校・中学校の給食献立を確認できる非公式アプリ「こんだてボード」の説明ページです。対応している学校の一覧、使い方、献立データの作り方、よくある質問を掲載しています。',
-  alternates: { canonical: '/about/' },
-  openGraph: {
-    title: 'こんだてボードについて｜浦安市の給食献立アプリ',
-    description:
-      '浦安市立の小学校17校・中学校の給食献立を確認できる非公式アプリの説明ページ。対応校一覧・使い方・よくある質問。',
-    url: `${SITE_URL}/about/`,
-    type: 'article',
-  },
-};
+const ABOUT_TITLE = `こんだてボードについて｜浦安市の給食献立アプリの使い方と対応校`;
+const ABOUT_DESC =
+  '浦安市立の小学校17校・中学校9校（全26校）の給食献立を確認できる非公式アプリ「こんだてボード」の説明ページです。対応している学校の一覧、使い方、献立データの作り方、よくある質問を掲載しています。';
 
-// 調理場ごとに小学校をまとめる。schools.ts を唯一の情報源にして表記ゆれを防ぐ。
-const PRIMARY_BY_FACILITY = SCHOOL_CATEGORIES.primary.schools.reduce<Record<string, string[]>>(
-  (acc, s) => {
-    (acc[s.facility] ||= []).push(s.name);
-    return acc;
-  },
-  {}
-);
+export const metadata: Metadata = {
+  title: ABOUT_TITLE,
+  description: ABOUT_DESC,
+  alternates: { canonical: '/about/' },
+  ...buildPageSocialMeta({
+    title: ABOUT_TITLE,
+    description: ABOUT_DESC,
+    path: '/about/',
+    type: 'article',
+  }),
+};
 
 const FAQ: { q: string; a: string }[] = [
   {
@@ -80,7 +73,7 @@ export default function AboutPage() {
         {
           '@type': 'ListItem',
           position: 1,
-          name: '浦安市の給食献立 - こんだてボード',
+          name: `浦安市の給食献立 - ${SITE_NAME}`,
           item: `${SITE_URL}/`,
         },
         {
@@ -142,24 +135,29 @@ export default function AboutPage() {
           </p>
         </Card>
 
-        <Card title="対応している学校（浦安市立 全27校）">
+        <Card title="対応している学校（浦安市立 全26校）">
           <p>
-            浦安市立の全小学校17校と全中学校に対応しています。学校は調理を担当する調理場ごとに分かれています。
+            浦安市立の全小学校17校と全中学校9校（計26校）に対応しています。学校は調理を担当する調理場ごとに分かれています。
           </p>
-          {Object.entries(PRIMARY_BY_FACILITY).map(([facility, names]) => (
-            <div key={facility}>
-              <h3 className="font-bold text-stone-700 mb-1">
-                {facility.replace('浦安市千鳥学校給食センター ', '')}（小学校{names.length}校）
-              </h3>
-              <p>{names.join('、')}</p>
+          {FACILITIES.map((f) => (
+            <div key={f.id}>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <h3 className="font-bold text-stone-700">
+                  {f.shortName}（{f.schoolTypeLabel}）
+                </h3>
+                <Link
+                  href={`/facility/${f.id}/`}
+                  className="text-xs font-bold text-orange-600 hover:underline shrink-0"
+                >
+                  献立を見る →
+                </Link>
+              </div>
+              <p>{f.schools.join('、')}</p>
             </div>
           ))}
-          <div>
-            <h3 className="font-bold text-stone-700 mb-1">第三調理場（中学校）</h3>
-            <p>
-              浦安市立の中学校は全校が第三調理場で調理されており、献立が共通です。そのため設定画面では「浦安市内中学校すべて」としてまとめています。
-            </p>
-          </div>
+          <p className="text-xs text-stone-500">
+            ※市立中学校は全校が第三調理場の共通献立のため、設定画面では「浦安市内中学校すべて」としてまとめています。
+          </p>
         </Card>
 
         <Card title="使い方">
@@ -215,7 +213,7 @@ export default function AboutPage() {
             <span>今日の献立をみる</span>
           </Link>
           <Link
-            href="/archive"
+            href="/archive/"
             className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-white border border-stone-200 shadow-sm rounded-full text-sm font-bold text-stone-600 hover:text-orange-600 hover:border-orange-200 transition-all active:scale-95"
           >
             <span>月別の献立一覧をみる</span>

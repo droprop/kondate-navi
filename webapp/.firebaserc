@@ -6,9 +6,12 @@
     "kondate-navi": {
       "hosting": {
         "app": [
+          "kondateboard-day"
+        ],
+        "legacy-navi": [
           "kondate-navi"
         ],
-        "legacy": [
+        "legacy-rndesk": [
           "kondateboard"
         ]
       }

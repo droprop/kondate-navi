@@ -5,23 +5,90 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <title>URL変更のお知らせ - こんだてボード</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #fffdf9;
+        color: #292524;
+        font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+        padding: 20px;
+        box-sizing: border-box;
+      }
+      .card {
+        max-width: 400px;
+        width: 100%;
+        background: #ffffff;
+        border: 1px solid #f5f5f4;
+        border-radius: 24px;
+        padding: 28px 24px;
+        text-align: center;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 12px;
+      }
+      p {
+        font-size: 14px;
+        line-height: 1.7;
+        color: #57534e;
+        margin: 0 0 20px;
+      }
+      a.btn {
+        display: inline-block;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 14px 20px;
+        background: #f97316;
+        color: #ffffff;
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 15px;
+        border-radius: 16px;
+      }
+    </style>
     <script>
       (function () {
         try {
-          var target = "https://kondate-navi.web.app" + location.pathname + location.search + location.hash;
-          location.replace(target);
+          if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistrations) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              for (var i = 0; i < regs.length; i++) regs[i].unregister();
+            });
+          }
+          var target = "https://kondateboard.rndesk.day" + location.pathname + location.search + location.hash;
+
+          var now = Date.now();
+          var last = 0;
+          try {
+            last = parseInt(sessionStorage.getItem("kn_redir_ts") || "0", 10);
+          } catch (e) {}
+
+          if (!last || now - last > 4000) {
+            try {
+              sessionStorage.setItem("kn_redir_ts", String(now));
+            } catch (e) {}
+            location.replace(target);
+          }
         } catch (e) {}
       })();
     </script>
     <noscript>
-      <meta http-equiv="refresh" content="1; url=https://kondate-navi.web.app/" />
+      <meta http-equiv="refresh" content="1; url=https://kondateboard.rndesk.day/" />
     </noscript>
   </head>
   <body>
-    <p>
-      こんだてボードのURLは
-      <a href="https://kondate-navi.web.app/" rel="nofollow">https://kondate-navi.web.app/</a>
-      へ移動しました。自動で切り替わらない場合はリンクをタップしてください。
-    </p>
+    <main class="card">
+      <h1>こんだてボードのURLが変更になりました</h1>
+      <p>
+        自動で移動しない場合は、下のボタンから新しいページを開いてください。
+      </p>
+      <a class="btn" href="https://kondateboard.rndesk.day/" rel="nofollow">
+        こんだてボードを開く
+      </a>
+    </main>
   </body>
 </html>

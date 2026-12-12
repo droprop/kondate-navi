@@ -3,21 +3,23 @@ import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Calendar, UtensilsCrossed, Smartphone } from 'lucide-react';
 import { getAvailableMonths, getMonthMenus, FACILITIES } from '../lib/archive';
 import { parseMenuItem } from '../lib/menu';
-import { SITE_URL } from '../site';
+import { SITE_URL, SITE_NAME, buildPageSocialMeta } from '../site';
 import SiteFooter from '../components/SiteFooter';
 
+const ARCHIVE_TITLE = `浦安市の給食献立 月別一覧（小学校・中学校の献立予定表）｜${SITE_NAME}`;
+const ARCHIVE_DESC =
+  '浦安市立の小学校（第一調理場・第二調理場）および中学校（第三調理場）の月別給食献立予定表アーカイブです。各月の毎日のメニュー、お箸の要否、栄養価（カロリー・塩分・タンパク質・脂質）、使用食材一覧を確認できます。';
+
 export const metadata: Metadata = {
-  title: '浦安市の給食献立 月別一覧（小学校・中学校の献立予定表）｜こんだてボード',
-  description:
-    '浦安市立の小学校（第一調理場・第二調理場）および中学校（第三調理場）の月別給食献立予定表アーカイブです。各月の毎日のメニュー、お箸の要否、栄養価（カロリー・塩分・タンパク質・脂質）、使用食材一覧を確認できます。',
+  title: ARCHIVE_TITLE,
+  description: ARCHIVE_DESC,
   alternates: { canonical: '/archive/' },
-  openGraph: {
-    title: '浦安市の給食献立 月別一覧｜こんだてボード',
-    description:
-      '浦安市立の小学校17校・中学校の月別給食献立予定表一覧。毎日のメニュー・栄養価・食材を掲載。',
-    url: `${SITE_URL}/archive/`,
+  ...buildPageSocialMeta({
+    title: ARCHIVE_TITLE,
+    description: ARCHIVE_DESC,
+    path: '/archive/',
     type: 'website',
-  },
+  }),
 };
 
 export default function ArchiveIndexPage() {
@@ -140,7 +142,7 @@ export default function ArchiveIndexPage() {
             {monthsWithSummary.map((m) => (
               <Link
                 key={m.ym}
-                href={`/archive/${m.ym}`}
+                href={`/archive/${m.ym}/`}
                 className="group block p-4 rounded-2xl border border-stone-100 bg-stone-50/50 hover:bg-orange-50/50 hover:border-orange-200 transition-all"
               >
                 <div className="flex items-center justify-between">
@@ -174,12 +176,21 @@ export default function ArchiveIndexPage() {
           </h2>
           <div className="space-y-3 text-xs leading-relaxed text-stone-600">
             {FACILITIES.map((f) => (
-              <div key={f.anchorId} className="p-3 rounded-2xl bg-stone-50/70 border border-stone-100">
-                <h3 className="font-bold text-stone-700 text-sm mb-1">
-                  {f.shortName}（{f.schoolTypeLabel}）
-                </h3>
+              <Link
+                key={f.anchorId}
+                href={`/facility/${f.id}/`}
+                className="group block p-3.5 rounded-2xl bg-stone-50/70 border border-stone-100 hover:border-orange-200 hover:bg-orange-50/40 transition"
+              >
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <h3 className="font-bold text-stone-700 text-sm group-hover:text-orange-600 transition-colors">
+                    {f.shortName}（{f.schoolTypeLabel}）
+                  </h3>
+                  <span className="text-[11px] font-bold text-orange-600 shrink-0">
+                    今月の献立・お箸 →
+                  </span>
+                </div>
                 <p className="text-stone-600">{f.schools.join('・')}</p>
-              </div>
+              </Link>
             ))}
           </div>
         </section>

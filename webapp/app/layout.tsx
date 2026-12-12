@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
 import { GoogleAnalytics } from '@next/third-parties/google';
 import "./globals.css";
-import { SITE_URL } from "./site";
+import { SITE_URL, SITE_NAME, buildPageSocialMeta } from "./site";
 
 // 欧文・数字用（日付の大きな数字や栄養価の数値に使用）。
 // 日本語本文は端末のシステムフォント（iOS=ヒラギノ角ゴ / Android=Noto Sans CJK / Win=游ゴシック）を
@@ -16,39 +16,39 @@ export const viewport: Viewport = {
   themeColor: [{ color: "#f97316" }],
 };
 
+const ROOT_TITLE = "浦安市の給食献立（PDF不要）今日・今月のお箸とメニュー｜こんだてボード";
+const ROOT_DESCRIPTION =
+  "【PDFを開かず1秒で確認】浦安市立の小学校（全17校・第一/第二調理場）・中学校（全9校・第三調理場）の今日・今月の給食献立予定表。お箸の要否、カロリー・塩分などの栄養価、三色食品群の食材がすぐわかる保護者運営の無料アプリです。";
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  alternates: { canonical: `${SITE_URL}/` },
-  title: "浦安市の給食献立 - こんだてボード｜今日・今月の小中学校メニュー予定表",
-  description: "浦安市の小学校（全17校・第一/第二調理場）・中学校（第三調理場）の給食献立をPDFなしでスマホから1秒確認！今日・明日のメニュー、お箸の要否、栄養価や食材（三色食品群）がすぐわかる保護者運営の無料献立表アプリです。",
-  keywords: ["浦安市", "給食", "献立", "献立表", "小学校", "中学校", "今日", "メニュー", "千鳥学校給食センター", "第一調理場", "第二調理場", "第三調理場"],
-  applicationName: "こんだてボード",
+  title: ROOT_TITLE,
+  description: ROOT_DESCRIPTION,
+  keywords: ["浦安市", "給食", "献立", "献立表", "小学校", "中学校", "今日", "メニュー", "お箸", "千鳥学校給食センター", "第一調理場", "第二調理場", "第三調理場"],
+  applicationName: SITE_NAME,
   manifest: `${SITE_URL}/manifest.json`,
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "こんだてボード",
+    title: SITE_NAME,
   },
-  openGraph: {
-    title: "浦安市の給食献立 - こんだてボード｜今日・今月の小中学校メニュー予定表",
-    description: "今日の給食はなにかな？浦安市の小学校・中学校の給食献立をPDFなしで1秒チェック。全調理場対応の献立予定表アプリ。",
-    url: `${SITE_URL}/`,
-    siteName: "こんだてボード",
-    locale: "ja_JP",
+  ...buildPageSocialMeta({
+    title: ROOT_TITLE,
+    description: ROOT_DESCRIPTION,
+    path: "/",
     type: "website",
-    images: [{
-      url: `${SITE_URL}/opengraph-image.png`,
-      width: 1200,
-      height: 630,
-      alt: "浦安市の小・中学校 給食献立アプリ こんだてボード",
-    }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "浦安市の給食献立 - こんだてボード｜今日・今月の小中学校メニュー",
-    description: "今日の給食はなにかな？浦安市の小・中学校の給食献立をスマホで簡単チェック！",
-    images: [`${SITE_URL}/opengraph-image.png`],
-  }
+  }),
 };
 
 export default function RootLayout({
@@ -60,13 +60,13 @@ export default function RootLayout({
     <html lang="ja" className={outfit.variable} suppressHydrationWarning>
       <head>
         {/*
-          Firebase Hosting は kondate-navi.firebaseapp.com でも同一内容を配信するため、
-          正規ホスト（kondate-navi.web.app）以外のアクセスは localhost 等を除き
-          正規ホストへ送り返す。描画前に実行させたいので next/script ではなくインラインで置く。
+          Firebase Hosting は kondateboard-day.web.app / kondateboard-day.firebaseapp.com でも
+          同一内容を配信するため、正規ホスト（kondateboard.rndesk.day）以外のアクセスは
+          localhost 等を除き正規ホストへ送り返す。描画前に実行させたいので next/script ではなくインラインで置く。
         */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var c=${JSON.stringify(new URL(SITE_URL).hostname)},h=location.hostname;if(h!==c&&h!=="localhost"&&h!=="127.0.0.1"&&!h.endsWith(".local")){location.replace("https://"+c+location.pathname+location.search+location.hash);return;}if(localStorage.getItem("selectedSchool")){var s=document.createElement("style");s.id="ks-init";s.textContent=".initial-guide-only{display:none!important}";document.head.appendChild(s);}}catch(e){}})();`,
+            __html: `(function(){try{var c=${JSON.stringify(new URL(SITE_URL).hostname)},h=location.hostname;if(h!==c&&h!=="localhost"&&h!=="127.0.0.1"&&!h.endsWith(".local")){location.replace("https://"+c+location.pathname+location.search+location.hash);return;}if(location.search.indexOf("v=app")!==-1){var u=new URL(location.href);u.searchParams.delete("v");var clean=u.pathname+u.search+u.hash;if(typeof fetch==="function"){fetch(clean,{cache:"reload",credentials:"same-origin"}).catch(function(){});}if(history&&history.replaceState){history.replaceState(null,"",clean);}}if(localStorage.getItem("selectedSchool")||location.hash.indexOf("#school=")===0){var s=document.createElement("style");s.id="ks-init";s.textContent=".initial-guide-only{display:none!important}";document.head.appendChild(s);}}catch(e){}})();`,
           }}
         />
         <script
@@ -76,18 +76,34 @@ export default function RootLayout({
               {
                 "@context": "https://schema.org",
                 "@type": "WebSite",
-                "name": "こんだてボード",
-                "alternateName": ["浦安こんだてボード"],
-                "url": `${SITE_URL}/`
+                "name": SITE_NAME,
+                "alternateName": ["浦安こんだてボード", "浦安市の給食献立 こんだてボード"],
+                "url": `${SITE_URL}/`,
+                "inLanguage": "ja",
+                "publisher": {
+                  "@type": "Organization",
+                  "name": "こんだてボード プロジェクト",
+                  "url": `${SITE_URL}/`,
+                  "areaServed": {
+                    "@type": "City",
+                    "name": "浦安市",
+                    "containedInPlace": {
+                      "@type": "AdministrativeArea",
+                      "name": "千葉県"
+                    }
+                  }
+                }
               },
               {
                 "@context": "https://schema.org",
-                "@type": "SoftwareApplication",
-                "name": "こんだてボード",
+                "@type": "WebApplication",
+                "name": SITE_NAME,
                 "url": `${SITE_URL}/`,
-                "operatingSystem": "Web",
+                "inLanguage": "ja",
+                "isAccessibleForFree": true,
+                "operatingSystem": "All",
                 "applicationCategory": "EducationalApplication",
-                "description": "浦安市の小学校（第一・第二調理場）・中学校（第三調理場）の給食献立をスマホでさっと確認。公開された献立表を分かりやすく表示する、保護者による非公式の献立予定表アプリです。毎日のメニューやお箸の要否をすぐにチェックできます。",
+                "description": ROOT_DESCRIPTION,
                 "offers": {
                   "@type": "Offer",
                   "price": "0",

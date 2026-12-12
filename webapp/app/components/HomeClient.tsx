@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import {
   UtensilsCrossed,
   School,
@@ -8,9 +9,13 @@ import {
   Download,
   Sparkles,
   CheckCircle2,
+  Calendar,
+  ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 
 import { SCHOOL_CATEGORIES, SCHOOL_MAPPING } from '../lib/schools';
+import type { MonthKey } from '../lib/archive';
 import { DailyMenu, sortMenuItems, parseMenuItem } from '../lib/menu';
 import TodayView from './TodayView';
 import MonthListView from './MonthListView';
@@ -19,6 +24,7 @@ import InstallDialog from './InstallDialog';
 import SiteFooter from './SiteFooter';
 
 export interface FacilitySample {
+  facilityId: '1' | '2' | '3';
   facilityName: string;
   shortLabel: string;
   subLabel: string;
@@ -26,12 +32,23 @@ export interface FacilitySample {
   sampleMenu: DailyMenu;
 }
 
+export interface HomeFaqItem {
+  q: string;
+  a: string;
+}
+
 interface HomeClientProps {
   facilitySamples: FacilitySample[];
+  latestMonth: MonthKey | null;
+  recentMonths: MonthKey[];
+  faqItems: HomeFaqItem[];
 }
 
 export default function HomeClient({
   facilitySamples,
+  latestMonth,
+  recentMonths,
+  faqItems,
 }: HomeClientProps) {
   const [menusCache, setMenusCache] = useState<Record<string, DailyMenu[]>>({});
   const [loading, setLoading] = useState(true);
@@ -49,9 +66,22 @@ export default function HomeClient({
     setIsMounted(true);
     setCurrentDate(new Date());
 
-    const savedSchool = localStorage.getItem('selectedSchool');
-    if (savedSchool && SCHOOL_MAPPING[savedSchool]) {
-      setSelectedSchool(savedSchool);
+    let initialSchool = localStorage.getItem('selectedSchool');
+    const hash = window.location.hash;
+    if (hash.startsWith('#school=')) {
+      const fromHash = decodeURIComponent(hash.slice('#school='.length));
+      if (SCHOOL_MAPPING[fromHash]) {
+        initialSchool = fromHash;
+        localStorage.setItem('selectedSchool', fromHash);
+      }
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      );
+    }
+    if (initialSchool && SCHOOL_MAPPING[initialSchool]) {
+      setSelectedSchool(initialSchool);
     }
     // React state に反映されたので初期チラつき防止用の style タグは役目を終えて削除
     const initStyle = document.getElementById('ks-init');
@@ -548,33 +578,47 @@ export default function HomeClient({
                         ))}
                       </div>
                     </div>
+
+                    <Link
+                      href={`/facility/${sample.facilityId}/`}
+                      className="flex items-center justify-center gap-1 w-full py-2.5 px-3 rounded-2xl bg-orange-50 border border-orange-200/80 text-xs font-bold text-orange-700 hover:bg-orange-100 transition"
+                    >
+                      <span>{sample.shortLabel}の今月の献立・お箸まとめを見る</span>
+                      <ChevronRight size={14} />
+                    </Link>
                   </div>
                 );
               })}
             </section>
 
-            {/* 2. 調理場別の対応校一覧（ここからも1タップで学校選択可能） */}
+            {/* 2. 調理場別の対応校一覧（ここからも1タップで学校選択可能＆調理場ページへリンク） */}
             <section
               aria-label="浦安市立の小・中学校と調理場一覧"
               className="bg-white rounded-3xl p-5 border border-stone-100 shadow-sm space-y-4"
             >
               <div className="space-y-1">
                 <h2 className="text-base font-bold text-stone-800 tracking-tight">
-                  対応している浦安市立の小・中学校（全27校）
+                  対応している浦安市立の小・中学校（全26校）
                 </h2>
                 <p className="text-xs text-stone-500 leading-relaxed">
-                  千鳥学校給食センターの第一・第二・第三調理場すべてに対応しています。下の学校名をタップしてそのまま献立を見ることもできます。
+                  千鳥学校給食センターの第一・第二・第三調理場すべてに対応しています。学校名をタップして今日の献立を見たり、調理場ごとの月間献立ページを開けます。
                 </p>
               </div>
 
               <div className="space-y-4">
                 {/* 中学校（第三調理場） */}
                 <div className="p-3.5 rounded-2xl bg-stone-50/70 border border-stone-100 space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <h3 className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
                       <span>🎓</span>
                       <span>第三調理場（浦安市立中学校 全9校共通）</span>
                     </h3>
+                    <Link
+                      href="/facility/3/"
+                      className="text-[11px] font-bold text-orange-600 hover:underline whitespace-nowrap shrink-0"
+                    >
+                      献立一覧 →
+                    </Link>
                   </div>
                   <p className="text-[11px] text-stone-500 leading-relaxed">
                     浦安中・堀江中・見明川中・入船中・富岡中・美浜中・日の出中・明海中・高洲中
@@ -594,12 +638,14 @@ export default function HomeClient({
                 {/* 小学校 第一調理場・第二調理場 */}
                 {[
                   {
+                    facilityId: '1',
                     title: '第一調理場（小学校8校）',
                     schools: SCHOOL_CATEGORIES.primary.schools.filter((s) =>
                       s.facility.includes('第一調理場')
                     ),
                   },
                   {
+                    facilityId: '2',
                     title: '第二調理場（小学校9校）',
                     schools: SCHOOL_CATEGORIES.primary.schools.filter((s) =>
                       s.facility.includes('第二調理場')
@@ -610,10 +656,18 @@ export default function HomeClient({
                     key={group.title}
                     className="p-3.5 rounded-2xl bg-stone-50/70 border border-stone-100 space-y-2.5"
                   >
-                    <h3 className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
-                      <span>🎒</span>
-                      <span>{group.title}</span>
-                    </h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
+                        <span>🎒</span>
+                        <span>{group.title}</span>
+                      </h3>
+                      <Link
+                        href={`/facility/${group.facilityId}/`}
+                        className="text-[11px] font-bold text-orange-600 hover:underline whitespace-nowrap shrink-0"
+                      >
+                        献立一覧 →
+                      </Link>
+                    </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {group.schools.map((s) => (
                         <button
@@ -666,6 +720,92 @@ export default function HomeClient({
                 ))}
               </div>
             </section>
+
+            {/* 4. 今月・月別の献立予定表アーカイブへの導線 */}
+            {latestMonth && (
+              <section
+                aria-label="月別の給食献立予定表アーカイブ"
+                className="bg-white rounded-3xl p-5 border border-stone-100 shadow-sm space-y-3"
+              >
+                <div className="flex items-center gap-2">
+                  <Calendar size={17} className="text-orange-500 shrink-0" />
+                  <h2 className="text-base font-bold text-stone-800 tracking-tight">
+                    今月・月別の献立予定表（全調理場）
+                  </h2>
+                </div>
+                <p className="text-xs text-stone-500 leading-relaxed">
+                  学校を設定せずに1ヶ月分のメニュー・お箸の日・食材をまとめて一覧で確認したい場合は、月別献立表ページをご利用ください。
+                </p>
+                <Link
+                  href={`/archive/${latestMonth.ym}/`}
+                  className="flex items-center justify-between p-3.5 rounded-2xl bg-orange-50 border border-orange-200 text-orange-700 hover:bg-orange-100 transition"
+                >
+                  <span className="text-xs font-bold">
+                    📅 {latestMonth.year}年{latestMonth.month}月の給食献立予定表を見る
+                  </span>
+                  <ChevronRight size={16} className="shrink-0" />
+                </Link>
+                {recentMonths.length > 1 && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {recentMonths.slice(1).map((m) => (
+                      <Link
+                        key={m.ym}
+                        href={`/archive/${m.ym}/`}
+                        className="py-2 px-2 rounded-xl bg-stone-50 border border-stone-100 text-[11px] font-bold text-stone-600 hover:border-orange-200 hover:text-orange-600 transition text-center"
+                      >
+                        {m.year}年{m.month}月
+                      </Link>
+                    ))}
+                  </div>
+                )}
+                <Link
+                  href="/archive/"
+                  className="block text-center text-xs font-bold text-stone-600 hover:text-orange-600 underline decoration-stone-300 underline-offset-2 pt-0.5"
+                >
+                  過去の月別献立一覧をすべて見る →
+                </Link>
+              </section>
+            )}
+
+            {/* 5. 浦安市の給食・こんだてボード よくある質問 */}
+            {faqItems.length > 0 && (
+              <section
+                aria-label="浦安市の給食献立に関するよくある質問"
+                className="bg-white rounded-3xl p-5 border border-stone-100 shadow-sm space-y-3"
+              >
+                <h2 className="text-base font-bold text-stone-800 tracking-tight">
+                  浦安市の給食・よくある質問
+                </h2>
+                <div className="space-y-2">
+                  {faqItems.map((item, idx) => (
+                    <details
+                      key={item.q}
+                      name="home-faq"
+                      open={idx === 0}
+                      className="group rounded-2xl bg-stone-50/70 border border-stone-100 px-3.5 py-2.5"
+                    >
+                      <summary className="flex items-center justify-between gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-xs font-bold text-stone-700">
+                        <span>{item.q}</span>
+                        <ChevronDown
+                          size={15}
+                          aria-hidden="true"
+                          className="text-stone-400 shrink-0 transition-transform group-open:rotate-180"
+                        />
+                      </summary>
+                      <p className="text-[11px] text-stone-600 leading-relaxed pt-2 mt-2 border-t border-stone-200/60">
+                        {item.a}
+                      </p>
+                    </details>
+                  ))}
+                </div>
+                <Link
+                  href="/about/"
+                  className="block text-center text-xs font-bold text-orange-600 hover:underline pt-1"
+                >
+                  使い方・データの作り方・全FAQを見る →
+                </Link>
+              </section>
+            )}
           </div>
         )}
 

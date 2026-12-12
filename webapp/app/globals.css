@@ -37,6 +37,11 @@ html, body, .custom-scrollbar {
   contain-intrinsic-size: auto none auto 600px;
 }
 
+.cv-auto-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 220px;
+}
+
 /* お箸アラート用バウンス（無限ループにせず3回で止める） */
 @keyframes chopstick-bounce {
   0%, 100% { transform: translateY(0); }
