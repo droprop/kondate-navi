@@ -10,6 +10,23 @@ export const DEFAULT_OG_IMAGE = {
   alt: "浦安市の小・中学校 給食献立アプリ こんだてボード",
 } as const;
 
+export const SEARCH_THUMBNAIL = {
+  url: `${SITE_URL}/search-thumbnail.jpg`,
+  width: 800,
+  height: 800,
+  alt: "浦安市の給食献立 こんだてボード（小学校・中学校の給食メニュー・お箸）",
+} as const;
+
+export const PAGE_IMAGE_SCHEMA = {
+  primaryImageOfPage: {
+    "@type": "ImageObject",
+    url: SEARCH_THUMBNAIL.url,
+    width: SEARCH_THUMBNAIL.width,
+    height: SEARCH_THUMBNAIL.height,
+  },
+  image: [SEARCH_THUMBNAIL.url, DEFAULT_OG_IMAGE.url],
+} as const;
+
 export function buildPageSocialMeta({
   title,
   description,

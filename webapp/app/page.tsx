@@ -5,6 +5,7 @@ import {
   getMonthMenus,
   FACILITIES,
 } from './lib/archive';
+import { SITE_URL, SITE_NAME, PAGE_IMAGE_SCHEMA } from './site';
 import HomeClient, { FacilitySample, HomeFaqItem } from './components/HomeClient';
 
 export const metadata: Metadata = {
@@ -71,24 +72,39 @@ export default function HomePage() {
     }
   });
 
-  const faqJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: HOME_FAQ.map((item) => ({
-      '@type': 'Question',
-      name: item.q,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: item.a,
+  const jsonLd = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: `浦安市の給食献立 - ${SITE_NAME}`,
+      url: `${SITE_URL}/`,
+      inLanguage: 'ja',
+      ...PAGE_IMAGE_SCHEMA,
+      isPartOf: {
+        '@type': 'WebSite',
+        name: SITE_NAME,
+        url: `${SITE_URL}/`,
       },
-    })),
-  };
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: HOME_FAQ.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.a,
+        },
+      })),
+    },
+  ];
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <HomeClient
         facilitySamples={facilitySamples}

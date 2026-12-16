@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import {
   ChevronLeft,
@@ -17,7 +18,7 @@ import {
   getFacilityMonthStats,
 } from '../../lib/archive';
 import { sortMenuItems, parseMenuItem } from '../../lib/menu';
-import { SITE_URL, SITE_NAME, buildPageSocialMeta } from '../../site';
+import { SITE_URL, SITE_NAME, buildPageSocialMeta, PAGE_IMAGE_SCHEMA } from '../../site';
 import SiteFooter from '../../components/SiteFooter';
 
 interface PageProps {
@@ -99,6 +100,7 @@ export default async function FacilityPage({ params }: PageProps) {
       name: `浦安市 ${facility.plainName}（${facility.schoolCategoryLabel}）の給食献立`,
       url: `${SITE_URL}/facility/${facility.id}/`,
       inLanguage: 'ja',
+      ...PAGE_IMAGE_SCHEMA,
       isPartOf: {
         '@type': 'WebSite',
         name: SITE_NAME,
@@ -143,25 +145,37 @@ export default async function FacilityPage({ params }: PageProps) {
       <main className="max-w-md mx-auto p-3 sm:p-4 space-y-4">
         {/* 1. 対象校＆1タップで今日の献立へ起動 */}
         <section className="bg-white rounded-3xl border border-orange-100 shadow-sm p-5 space-y-3.5">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-600 bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-full">
-                <School size={12} />
-                <span>{facility.schoolTypeLabel}</span>
-              </span>
-              {monthData && (
-                <span className="inline-block text-[11px] font-bold text-stone-600 bg-stone-100 px-2.5 py-0.5 rounded-full">
-                  {ymLabel} 献立予定表
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-600 bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-full">
+                  <School size={12} />
+                  <span>{facility.schoolTypeLabel}</span>
                 </span>
-              )}
+                {monthData && (
+                  <span className="inline-block text-[11px] font-bold text-stone-600 bg-stone-100 px-2.5 py-0.5 rounded-full">
+                    {ymLabel} 献立予定表
+                  </span>
+                )}
+              </div>
+              <h2 className="text-base font-bold text-stone-800 tracking-tight">
+                {facility.facilityName} の対象校
+              </h2>
             </div>
-            <h2 className="text-base font-bold text-stone-800 tracking-tight">
-              {facility.facilityName} の対象校
-            </h2>
-            <p className="text-xs text-stone-600 leading-relaxed">
-              浦安市立{facility.schoolCategoryLabel}のうち下記{facility.schools.length}校は{facility.plainName}で調理されており、同じ献立が提供されます。学校をタップすると「今日の給食」画面がすぐ開きます。
-            </p>
+            <div className="w-16 h-16 rounded-2xl overflow-hidden border border-orange-100 shadow-sm shrink-0 bg-orange-50">
+              <Image
+                src="/search-thumbnail.jpg"
+                alt={`浦安市 ${facility.plainName}の給食献立イメージ`}
+                width={800}
+                height={800}
+                priority
+                className="w-full h-full object-cover"
+              />
+            </div>
           </div>
+          <p className="text-xs text-stone-600 leading-relaxed">
+            浦安市立{facility.schoolCategoryLabel}のうち下記{facility.schools.length}校は{facility.plainName}で調理されており、同じ献立が提供されます。学校をタップすると「今日の給食」画面がすぐ開きます。
+          </p>
 
           <div className="grid grid-cols-2 gap-1.5">
             {facility.schools.map((school) => {

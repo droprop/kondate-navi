@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {
   UtensilsCrossed,
-  School,
   Settings,
   Download,
   Sparkles,
@@ -310,8 +310,15 @@ export default function HomeClient({
           <div
             className="initial-guide-only bg-white rounded-3xl p-8 text-center shadow-sm border border-orange-100 space-y-4"
           >
-            <div className="bg-orange-50 w-20 h-20 rounded-2xl flex items-center justify-center text-orange-500 mx-auto">
-              <School size={40} />
+            <div className="w-28 h-28 rounded-2xl overflow-hidden shadow-sm border border-orange-100 mx-auto bg-orange-50">
+              <Image
+                src="/search-thumbnail.jpg"
+                alt="浦安市の給食献立 こんだてボード（小学校・中学校の給食メニュー）"
+                width={800}
+                height={800}
+                priority
+                className="w-full h-full object-cover"
+              />
             </div>
             <div className="space-y-2">
               <h2 className="text-lg font-bold text-stone-700">通っている学校を選んでね！</h2>

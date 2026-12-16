@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ChevronLeft, UtensilsCrossed } from 'lucide-react';
 import { FACILITIES } from '../lib/archive';
-import { SITE_URL, SITE_NAME, buildPageSocialMeta } from '../site';
+import { SITE_URL, SITE_NAME, buildPageSocialMeta, PAGE_IMAGE_SCHEMA } from '../site';
 
 /**
  * アプリ本体（/）はクライアント側で献立を取得するため、静的HTMLには本文がほとんど含まれない。
@@ -95,6 +95,19 @@ export default function AboutPage() {
           text: item.a,
         },
       })),
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: ABOUT_TITLE,
+      url: `${SITE_URL}/about/`,
+      inLanguage: 'ja',
+      ...PAGE_IMAGE_SCHEMA,
+      isPartOf: {
+        '@type': 'WebSite',
+        name: SITE_NAME,
+        url: `${SITE_URL}/`,
+      },
     },
   ];
 

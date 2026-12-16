@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
 import { GoogleAnalytics } from '@next/third-parties/google';
 import "./globals.css";
-import { SITE_URL, SITE_NAME, buildPageSocialMeta } from "./site";
+import { SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE, SEARCH_THUMBNAIL, buildPageSocialMeta } from "./site";
 
 // 欧文・数字用（日付の大きな数字や栄養価の数値に使用）。
 // 日本語本文は端末のシステムフォント（iOS=ヒラギノ角ゴ / Android=Noto Sans CJK / Win=游ゴシック）を
@@ -43,6 +43,9 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
     title: SITE_NAME,
   },
+  other: {
+    thumbnail: SEARCH_THUMBNAIL.url,
+  },
   ...buildPageSocialMeta({
     title: ROOT_TITLE,
     description: ROOT_DESCRIPTION,
@@ -80,6 +83,7 @@ export default function RootLayout({
                 "alternateName": ["浦安こんだてボード", "浦安市の給食献立 こんだてボード"],
                 "url": `${SITE_URL}/`,
                 "inLanguage": "ja",
+                "image": [SEARCH_THUMBNAIL.url, DEFAULT_OG_IMAGE.url],
                 "publisher": {
                   "@type": "Organization",
                   "name": "こんだてボード プロジェクト",
@@ -104,6 +108,7 @@ export default function RootLayout({
                 "operatingSystem": "All",
                 "applicationCategory": "EducationalApplication",
                 "description": ROOT_DESCRIPTION,
+                "image": [SEARCH_THUMBNAIL.url, DEFAULT_OG_IMAGE.url],
                 "offers": {
                   "@type": "Offer",
                   "price": "0",

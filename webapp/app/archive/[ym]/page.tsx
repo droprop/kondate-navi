@@ -9,7 +9,7 @@ import {
   FACILITIES,
 } from '../../lib/archive';
 import { sortMenuItems, parseMenuItem } from '../../lib/menu';
-import { SITE_URL, SITE_NAME, buildPageSocialMeta } from '../../site';
+import { SITE_URL, SITE_NAME, buildPageSocialMeta, PAGE_IMAGE_SCHEMA } from '../../site';
 import SiteFooter from '../../components/SiteFooter';
 
 interface PageProps {
@@ -60,30 +60,45 @@ export default async function ArchiveMonthPage({ params }: PageProps) {
   const olderMonth =
     currentIdx >= 0 && currentIdx < allMonths.length - 1 ? allMonths[currentIdx + 1] : null;
 
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      {
-        '@type': 'ListItem',
-        position: 1,
-        name: '浦安市の給食献立 - こんだてボード',
-        item: `${SITE_URL}/`,
+  const jsonLd = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          name: '浦安市の給食献立 - こんだてボード',
+          item: `${SITE_URL}/`,
+        },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: '月別の給食献立一覧',
+          item: `${SITE_URL}/archive/`,
+        },
+        {
+          '@type': 'ListItem',
+          position: 3,
+          name: `${year}年${month}月の給食献立`,
+          item: `${SITE_URL}/archive/${ym}/`,
+        },
+      ],
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: `【${year}年${month}月】浦安市の給食献立表（小・中学校 全調理場）`,
+      url: `${SITE_URL}/archive/${ym}/`,
+      inLanguage: 'ja',
+      ...PAGE_IMAGE_SCHEMA,
+      isPartOf: {
+        '@type': 'WebSite',
+        name: SITE_NAME,
+        url: `${SITE_URL}/`,
       },
-      {
-        '@type': 'ListItem',
-        position: 2,
-        name: '月別の給食献立一覧',
-        item: `${SITE_URL}/archive/`,
-      },
-      {
-        '@type': 'ListItem',
-        position: 3,
-        name: `${year}年${month}月の給食献立`,
-        item: `${SITE_URL}/archive/${ym}/`,
-      },
-    ],
-  };
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-[#FFFDF9] text-stone-800 pb-10">
