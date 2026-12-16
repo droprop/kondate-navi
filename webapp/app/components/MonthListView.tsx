@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Info, School } from 'lucide-react';
 import { DailyMenu, sortMenuItems, parseMenuItem } from '../lib/menu';
 
@@ -23,24 +23,50 @@ export default function MonthListView({
   onNextMonth,
   onSelectDate,
 }: MonthListViewProps) {
-  const today = new Date();
-  const isCurrentMonth =
-    today.getFullYear() === currentDate.getFullYear() &&
-    today.getMonth() === currentDate.getMonth();
+  const year = currentDate.getFullYear();
+  const month = currentDate.getMonth();
 
-  // 今月を表示しているときは、今日の行まで自動スクロールする
-  const todayRowRef = useRef<HTMLButtonElement>(null);
+  const today = new Date();
+  const todayDate = today.getDate();
+  const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+
+  // 今月を表示しているときは、今日（休日の場合は直近の次の給食日）の行まで自動スクロールする
+  const focusDate = useMemo(() => {
+    if (!isCurrentMonth || menus.length === 0) return null;
+    const exactToday = menus.find((m) => m.date === todayDate);
+    if (exactToday) return exactToday.date;
+    const upcoming = menus.find((m) => m.date > todayDate);
+    return upcoming ? upcoming.date : menus[menus.length - 1].date;
+  }, [isCurrentMonth, menus, todayDate]);
+
+  const menuRows = useMemo(
+    () =>
+      menus.map((m) => ({
+        menu: m,
+        summary: sortMenuItems(m.menu_items)
+          .map((item) => parseMenuItem(item).name)
+          .join(' / '),
+      })),
+    [menus]
+  );
+
+  const focusRowRef = useRef<HTMLButtonElement>(null);
+  const lastScrolledKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (isCurrentMonth && todayRowRef.current) {
-      todayRowRef.current.scrollIntoView({ block: 'center' });
-    }
-  }, [isCurrentMonth, currentDate]);
+    if (focusDate === null || !focusRowRef.current) return;
+    const scrollKey = `${year}-${month}-${focusDate}`;
+    if (lastScrolledKeyRef.current === scrollKey) return;
+    lastScrolledKeyRef.current = scrollKey;
+    focusRowRef.current.scrollIntoView({ block: 'center' });
+  }, [year, month, focusDate]);
 
   return (
     <div className="space-y-4">
       {/* 月ナビゲーション */}
       <div className="flex items-center justify-between px-2 bg-stone-50/50 py-2 rounded-2xl border border-stone-100">
         <button
+          type="button"
           onClick={onPrevMonth}
           aria-label="前の月へ"
           className="p-2 text-orange-500 active:scale-95 transition hover:bg-orange-50 rounded-xl"
@@ -48,9 +74,10 @@ export default function MonthListView({
           <ChevronLeft size={24} />
         </button>
         <h3 className="text-lg font-black text-stone-700 tracking-tight flex items-center gap-2">
-          {currentDate.getFullYear()}年 {currentDate.getMonth() + 1}月
+          {year}年 {month + 1}月
         </h3>
         <button
+          type="button"
           onClick={onNextMonth}
           aria-label="次の月へ"
           className="p-2 text-orange-500 active:scale-95 transition hover:bg-orange-50 rounded-xl"
@@ -61,13 +88,15 @@ export default function MonthListView({
 
       {selectedSchool ? (
         <div className="grid gap-2">
-          {menus.length > 0 ? (
-            menus.map((m) => {
-              const isToday = isCurrentMonth && m.date === today.getDate();
+          {menuRows.length > 0 ? (
+            menuRows.map(({ menu: m, summary }) => {
+              const isToday = isCurrentMonth && m.date === todayDate;
+              const isFocusTarget = focusDate === m.date;
               return (
                 <button
+                  type="button"
                   key={m.date_id}
-                  ref={isToday ? todayRowRef : undefined}
+                  ref={isFocusTarget ? focusRowRef : undefined}
                   onClick={() => onSelectDate(m.date)}
                   className={`p-4 rounded-2xl flex items-center gap-4 text-left shadow-sm active:scale-[0.98] active:bg-orange-50 transition-all group border ${
                     isToday
@@ -76,20 +105,32 @@ export default function MonthListView({
                   }`}
                 >
                   <div className="w-10 text-center shrink-0">
-                    <div className={`font-en text-xl font-black leading-none ${
-                      m.day_of_week === '土' ? 'text-blue-600' : m.day_of_week === '日' ? 'text-red-600' : 'text-stone-700'
-                    }`}>{m.date}</div>
-                    <div className="text-[11px] font-bold text-stone-500 mt-0.5">{m.day_of_week}</div>
+                    <div
+                      className={`font-en text-xl font-black leading-none ${
+                        m.day_of_week === '土'
+                          ? 'text-blue-600'
+                          : m.day_of_week === '日'
+                          ? 'text-red-600'
+                          : 'text-stone-700'
+                      }`}
+                    >
+                      {m.date}
+                    </div>
+                    <div className="text-[11px] font-bold text-stone-500 mt-0.5">
+                      {m.day_of_week}
+                    </div>
                     {isToday && (
-                      <div className="text-[10px] font-bold text-white bg-orange-500 rounded-full px-1.5 py-px mt-1">今日</div>
+                      <div className="text-[10px] font-bold text-white bg-orange-500 rounded-full px-1.5 py-px mt-1">
+                        今日
+                      </div>
                     )}
                   </div>
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium text-stone-600 leading-snug line-clamp-2 group-active:text-orange-600">
-                      {sortMenuItems(m.menu_items).map(item => parseMenuItem(item).name).join(' / ')}
+                      {summary}
                     </div>
                   </div>
-                  {m.needs_chopsticks && <span className="text-xl drop-shadow-sm">🥢</span>}
+                  {m.needs_chopsticks && <span className="text-xl drop-shadow-sm shrink-0">🥢</span>}
                 </button>
               );
             })

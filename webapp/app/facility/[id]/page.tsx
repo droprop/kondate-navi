@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import {
   ChevronLeft,
@@ -17,8 +16,8 @@ import {
   getMonthMenus,
   getFacilityMonthStats,
 } from '../../lib/archive';
-import { sortMenuItems, parseMenuItem } from '../../lib/menu';
 import { SITE_URL, SITE_NAME, buildPageSocialMeta, PAGE_IMAGE_SCHEMA } from '../../site';
+import ArchiveMenuArticle from '../../components/ArchiveMenuArticle';
 import SiteFooter from '../../components/SiteFooter';
 
 interface PageProps {
@@ -163,12 +162,14 @@ export default async function FacilityPage({ params }: PageProps) {
               </h2>
             </div>
             <div className="w-16 h-16 rounded-2xl overflow-hidden border border-orange-100 shadow-sm shrink-0 bg-orange-50">
-              <Image
-                src="/search-thumbnail.jpg"
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/search-thumbnail-sm.webp"
                 alt={`浦安市 ${facility.plainName}の給食献立イメージ`}
-                width={800}
-                height={800}
-                priority
+                width={64}
+                height={64}
+                fetchPriority="high"
+                decoding="async"
                 className="w-full h-full object-cover"
               />
             </div>
@@ -284,81 +285,14 @@ export default async function FacilityPage({ params }: PageProps) {
 
           {facilityMenus.length > 0 && monthData ? (
             <div className="divide-y divide-stone-100">
-              {facilityMenus.map((m, idx) => {
-                const sortedItems = sortMenuItems(m.menu_items);
-                const allIngredients = [
-                  ...(m.ingredients?.body_building || []),
-                  ...(m.ingredients?.energy_source || []),
-                  ...(m.ingredients?.body_regulating || []),
-                ];
-
-                return (
-                  <article
-                    key={m.date_id}
-                    className={`py-3.5 first:pt-1 last:pb-1 space-y-2 ${
-                      idx >= 4 ? 'cv-auto-card' : ''
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-black text-stone-800">
-                        {monthData.meta.month}月{m.date}日（{m.day_of_week}）
-                      </h3>
-                      {m.needs_chopsticks ? (
-                        <span className="text-[11px] font-bold text-orange-700 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-full">
-                          🥢 お箸が必要
-                        </span>
-                      ) : (
-                        <span className="text-[11px] font-medium text-stone-500 bg-stone-50 px-2 py-0.5 rounded-full">
-                          🥄 スプーン等
-                        </span>
-                      )}
-                    </div>
-
-                    <ul className="flex flex-wrap gap-1.5">
-                      {sortedItems.map((item, itemIdx) => {
-                        const { isMain, emoji, name } = parseMenuItem(item);
-                        return (
-                          <li
-                            key={itemIdx}
-                            className={`text-xs px-2.5 py-1 rounded-xl flex items-center gap-1 ${
-                              isMain
-                                ? 'bg-orange-50 text-stone-900 font-bold border border-orange-200/80'
-                                : 'bg-stone-50 text-stone-700 font-medium border border-stone-100'
-                            }`}
-                          >
-                            <span>{emoji}</span>
-                            <span>{name}</span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone-500">
-                      <span>
-                        エネルギー:{' '}
-                        <strong className="text-stone-700">{m.nutrition.energy_kcal}kcal</strong>
-                      </span>
-                      <span>
-                        タンパク質:{' '}
-                        <strong className="text-stone-700">{m.nutrition.protein_g}g</strong>
-                      </span>
-                      <span>
-                        脂質: <strong className="text-stone-700">{m.nutrition.fat_g}g</strong>
-                      </span>
-                      <span>
-                        塩分: <strong className="text-stone-700">{m.nutrition.salt_g}g</strong>
-                      </span>
-                    </div>
-
-                    {allIngredients.length > 0 && (
-                      <p className="text-[11px] text-stone-500 leading-relaxed">
-                        <span className="font-bold text-stone-600">主な食材：</span>
-                        {allIngredients.join('、')}
-                      </p>
-                    )}
-                  </article>
-                );
-              })}
+              {facilityMenus.map((m, idx) => (
+                <ArchiveMenuArticle
+                  key={m.date_id}
+                  menu={m}
+                  month={monthData.meta.month}
+                  className={idx >= 4 ? 'cv-auto-card' : ''}
+                />
+              ))}
             </div>
           ) : (
             <p className="text-xs text-stone-500 py-4 text-center">

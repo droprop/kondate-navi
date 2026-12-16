@@ -1,0 +1,211 @@
+import { UtensilsCrossed } from 'lucide-react';
+import { DailyMenu, sortMenuItems, parseMenuItem } from '../lib/menu';
+
+interface MenuDetailCardProps {
+  menu: DailyMenu;
+  /** 'today': メイン画面の今日の献立表示 / 'preview': 初回ガイド内の献立例表示 */
+  variant?: 'today' | 'preview';
+}
+
+export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCardProps) {
+  const isPreview = variant === 'preview';
+  const sortedItems = sortMenuItems(menu.menu_items);
+
+  const nutritionItems = [
+    { label: 'エネルギー', val: menu.nutrition?.energy_kcal, unit: 'kcal', color: 'text-orange-500' },
+    { label: '塩分', val: menu.nutrition?.salt_g, unit: 'g', color: 'text-stone-700' },
+    { label: 'タンパク質', val: menu.nutrition?.protein_g, unit: 'g', color: 'text-stone-700' },
+    { label: '脂質', val: menu.nutrition?.fat_g, unit: 'g', color: 'text-stone-700' },
+  ];
+
+  const ingredientGroups = [
+    {
+      color: isPreview ? 'bg-rose-400' : 'bg-rose-400 shadow-rose-200',
+      label: '赤（血や肉や骨をつくる）',
+      items: menu.ingredients?.body_building || [],
+    },
+    {
+      color: isPreview ? 'bg-amber-400' : 'bg-amber-400 shadow-amber-200',
+      label: '黄（熱や力のもとになる）',
+      items: menu.ingredients?.energy_source || [],
+    },
+    {
+      color: isPreview ? 'bg-emerald-400' : 'bg-emerald-400 shadow-emerald-200',
+      label: '緑（体の調子を整える）',
+      items: menu.ingredients?.body_regulating || [],
+    },
+  ];
+
+  return (
+    <div className={isPreview ? 'space-y-3.5' : 'space-y-4'}>
+      {/* お箸アラート */}
+      {menu.needs_chopsticks ? (
+        <div className="bg-orange-500 text-white rounded-2xl py-[9px] px-4 flex items-center justify-center gap-3 shadow-md shadow-orange-500/20 ring-1 ring-white/20">
+          <span className={`text-xl ${isPreview ? '' : 'chopstick-bounce'}`}>🥢</span>
+          {/* 白×オレンジは AA 通常基準(4.5)に届かないため、文字を大きくして実際の可読性を確保する */}
+          <span className={`font-bold tracking-wide ${isPreview ? 'text-sm sm:text-base' : 'text-base'}`}>
+            今日はおはしを持っていこう！
+          </span>
+        </div>
+      ) : (
+        <div className="bg-stone-100 text-stone-600 rounded-2xl py-[9px] px-4 flex items-center justify-center gap-3 border border-stone-200/50">
+          <span className="text-xl">🥄</span>
+          <span className={`font-bold tracking-wide ${isPreview ? 'text-sm sm:text-base' : 'text-base'}`}>
+            今日はおはしいらないよ（スプーン等）
+          </span>
+        </div>
+      )}
+
+      {/* メニューリスト */}
+      <div
+        className={
+          isPreview
+            ? 'bg-[#FFFDF9] rounded-3xl border border-stone-100 overflow-hidden'
+            : 'bg-white rounded-3xl shadow-sm border border-stone-100 overflow-hidden'
+        }
+      >
+        <div
+          className={
+            isPreview
+              ? 'px-4 py-2.5 border-b border-stone-100 bg-stone-50/60 flex items-center justify-between'
+              : 'px-5 py-3 border-b border-stone-50 bg-stone-50/50 flex items-center justify-between'
+          }
+        >
+          <span className="text-[11px] font-bold text-stone-500 tracking-widest">
+            きょうのこんだて
+          </span>
+          {isPreview && (
+            <span className="text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full">
+              ★は主菜・メイン
+            </span>
+          )}
+        </div>
+        <ul className={isPreview ? 'divide-y divide-stone-100/80' : 'divide-y divide-stone-50'}>
+          {sortedItems.map((item, i) => {
+            const { isMain, emoji, name } = parseMenuItem(item);
+            return (
+              <li
+                key={`${item}-${i}`}
+                className={`py-2.5 flex items-center relative ${
+                  isPreview
+                    ? `px-4 gap-3.5 ${isMain ? 'bg-gradient-to-r from-orange-50/80 to-white' : 'bg-white'}`
+                    : `px-5 gap-4 transition ${isMain ? 'bg-gradient-to-r from-orange-50/80 to-white' : 'active:bg-stone-50'}`
+                }`}
+              >
+                {isMain && (
+                  <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-400 to-amber-300" />
+                )}
+                <div
+                  className={
+                    isPreview
+                      ? `w-9 h-9 rounded-2xl flex items-center justify-center text-lg shrink-0 shadow-sm ${
+                          isMain
+                            ? 'bg-white ring-2 ring-orange-200 shadow-orange-100'
+                            : 'bg-stone-50 border border-stone-100'
+                        }`
+                      : `w-10 h-10 rounded-2xl flex items-center justify-center text-xl shrink-0 shadow-sm ${
+                          isMain
+                            ? 'bg-white ring-2 ring-orange-200 scale-105 shadow-orange-100'
+                            : 'bg-stone-50 border border-stone-100 grayscale-[0.2]'
+                        }`
+                  }
+                >
+                  {emoji}
+                </div>
+                <span
+                  className={`leading-snug ${isPreview ? 'text-sm sm:text-base' : 'text-base'} ${
+                    isMain
+                      ? 'text-stone-900 font-bold tracking-tight'
+                      : 'text-stone-700 font-medium'
+                  }`}
+                >
+                  {name}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {/* 栄養グリッド */}
+      <div
+        className={
+          isPreview
+            ? 'bg-[#FFFDF9] rounded-2xl p-3 border border-stone-100 flex items-center justify-between gap-1'
+            : 'bg-white rounded-2xl p-3 border border-stone-100 shadow-sm flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar'
+        }
+      >
+        {nutritionItems.map((n) => (
+          <div
+            key={n.label}
+            className={`flex flex-col items-center flex-1 ${isPreview ? '' : 'min-w-[65px]'}`}
+          >
+            <span className="text-[11px] font-medium text-stone-500 whitespace-nowrap">
+              {n.label}
+            </span>
+            <span
+              className={`font-en font-medium ${n.color} whitespace-nowrap ${
+                isPreview ? 'text-sm sm:text-base' : 'text-base'
+              }`}
+            >
+              {n.val ?? '-'} <small className="text-[11px] font-normal">{n.unit}</small>
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* 三色食品群 */}
+      <div
+        className={
+          isPreview
+            ? 'bg-[#FFFDF9] rounded-2xl p-4 border border-stone-100 space-y-2.5'
+            : 'bg-white rounded-3xl p-5 border border-stone-100 shadow-sm space-y-4'
+        }
+      >
+        <div
+          className={
+            isPreview
+              ? 'flex items-center gap-2 border-b border-stone-100 pb-1.5'
+              : 'flex items-center gap-2 border-b border-stone-50 pb-2 mb-2'
+          }
+        >
+          <div className="bg-orange-100 p-1 rounded-md text-orange-600">
+            <UtensilsCrossed size={isPreview ? 11 : 12} />
+          </div>
+          <span className="text-xs font-bold text-stone-700 tracking-widest">
+            {isPreview ? '三色食品群（使用食材）' : '三色食品群'}
+          </span>
+        </div>
+        <div className={isPreview ? 'space-y-2' : 'space-y-4'}>
+          {ingredientGroups.map((g) => (
+            <div key={g.label}>
+              <div className={`flex items-center gap-2 ${isPreview ? 'mb-0.5' : 'mb-1.5'}`}>
+                <div
+                  className={
+                    isPreview
+                      ? `w-2 h-2 rounded-full ${g.color}`
+                      : `w-2.5 h-2.5 rounded-full shadow-lg ${g.color}`
+                  }
+                />
+                <span
+                  className={`text-[11px] font-bold ${
+                    isPreview ? 'text-stone-600' : 'text-stone-500'
+                  }`}
+                >
+                  {g.label}
+                </span>
+              </div>
+              <p
+                className={`text-[11px] font-medium text-stone-500 leading-relaxed ${
+                  isPreview ? 'pl-4' : 'pl-[1.125rem]'
+                }`}
+              >
+                {g.items.join('、')}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

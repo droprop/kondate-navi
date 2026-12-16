@@ -1,12 +1,15 @@
 """
 Master Automation Pipeline
 
-Usage: python src/run_pipeline.py [--year YYYY] [--month M]
+Usage: python src/run_pipeline.py [--year YYYY] [--month M] [--push] [--force]
 
 This script chains together:
 1. PDF Download
 2. Gemini Transcription & Region Analysis
+2.5. Menu Enrichment (Emojis & Main Dish Flags)
 3. JSON Aggregation
+3.5. Quality Validation Gate
+4. Publish (Optional, with --push)
 
 Logs are universally captured into logs/system.log along with standard output.
 """
@@ -14,7 +17,7 @@ Logs are universally captured into logs/system.log along with standard output.
 import sys
 import os
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 import subprocess
 import logging
 
@@ -34,6 +37,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+JST = timezone(timedelta(hours=9))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Master pipeline for downloading, parsing, and aggregating the school lunch menu.")
     parser.add_argument("--year", type=int, help="Target year (e.g. 2026)")
@@ -42,7 +48,7 @@ def main():
     parser.add_argument("--force", action="store_true", help="Force re-transcription even if JSON exists")
     args = parser.parse_args()
 
-    now = datetime.now()
+    now = datetime.now(JST)
     if not args.year or not args.month:
         target_month = now.month + 1
         target_year = now.year
@@ -56,15 +62,15 @@ def main():
     logger.info("====================================================")
     logger.info(f"🚀 Starting Pipeline for: {target_year}年 {target_month}月")
     if not args.year or not args.month:
-        logger.info(f"   (Mode: Auto-detection based on current time)")
+        logger.info("   (Mode: Auto-detection based on current JST time)")
     else:
-        logger.info(f"   (Mode: Manual override via arguments)")
+        logger.info("   (Mode: Manual override via arguments)")
     logger.info("====================================================")
     logger.info("Tip: If you want to target another month, use: python src/run_pipeline.py --year YYYY --month M")
     os.chdir(BASE_DIR)
 
     # Step 1: Download PDF
-    logger.info(f"[Step 1] Triggering PDF Download Tool...")
+    logger.info("[Step 1] Triggering PDF Download Tool...")
     dl_cmd = [sys.executable, "src/download_menu.py", str(target_year), str(target_month)]
     result = subprocess.run(dl_cmd)
     if result.returncode != 0:
@@ -73,10 +79,10 @@ def main():
         sys.exit(1)
 
     # Step 2: Transcribe PDF into JSON
-    logger.info(f"[Step 2] Triggering Vertex AI Audio/Image Analysis...")
+    logger.info("[Step 2] Triggering Vertex AI Image Analysis...")
     transcribe_cmd = [
-        sys.executable, "src/transcribe_pdf.py", 
-        "--year", str(target_year), 
+        sys.executable, "src/transcribe_pdf.py",
+        "--year", str(target_year),
         "--month", str(target_month)
     ]
     if args.force:
@@ -87,7 +93,7 @@ def main():
         sys.exit(1)
 
     # Step 2.5: Enrich JSON with Emojis and Main Dish flags
-    logger.info(f"[Step 2.5] Triggering Vertex AI Menu Enrichment...")
+    logger.info("[Step 2.5] Triggering Vertex AI Menu Enrichment...")
     enrich_cmd = [
         sys.executable, "src/enrich_menu.py",
         "--year", str(target_year),
@@ -99,7 +105,7 @@ def main():
         sys.exit(1)
 
     # Step 3: Generate and aggregate data
-    logger.info(f"[Step 3] Dispatching Data Aggregator...")
+    logger.info("[Step 3] Dispatching Data Aggregator...")
     generate_cmd = [
         sys.executable, "src/generate_data.py",
         "--year", str(target_year),
@@ -110,11 +116,8 @@ def main():
         logger.error("Failed to aggregate final data JSON.")
         sys.exit(1)
 
-    logger.info(f"=== Pipeline Processing Complete ===")
-    logger.info(f"Artifacts ({target_year}_{target_month}) have been successfully generated.")
-
     # Step 3.5: Validate aggregated data (quality gate before publishing)
-    logger.info(f"[Step 3.5] Running Data Quality Validation...")
+    logger.info("[Step 3.5] Running Data Quality Validation...")
     validate_cmd = [
         sys.executable, "src/validate_data.py",
         "--year", str(target_year),
@@ -126,9 +129,9 @@ def main():
         logger.error("Review the [VALIDATE] errors above. Re-run transcription with --force if needed.")
         sys.exit(1)
 
-    # Step 4: Publish (Copy local + Push to GitHub)
+    # Step 4: Publish (Copy local + Push to GitHub + Firebase Hosting deploy)
     if args.push:
-        logger.info(f"[Step 4] Running Publish Process...")
+        logger.info("[Step 4] Running Publish Process...")
         publish_cmd = [
             sys.executable, "src/publish_data.py",
             "--year", str(target_year),
@@ -138,6 +141,10 @@ def main():
         if result.returncode != 0:
             logger.error("Publish tool failed. Aborting.")
             sys.exit(1)
+
+    logger.info("=== Pipeline Processing Complete ===")
+    logger.info(f"Artifacts ({target_year}_{target_month}) have been successfully processed.")
+
 
 if __name__ == "__main__":
     main()

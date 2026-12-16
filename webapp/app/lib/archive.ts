@@ -72,6 +72,18 @@ export function getFacilityById(id: string): FacilityInfo | undefined {
   return FACILITIES.find((f) => f.id === id);
 }
 
+/**
+ * ビルド環境のタイムゾーン（UTC等）に左右されず日本標準時(JST)の現在年月日を取得
+ */
+export function getJstNowParts(): { year: number; month: number; day: number } {
+  const jst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  return {
+    year: jst.getUTCFullYear(),
+    month: jst.getUTCMonth() + 1,
+    day: jst.getUTCDate(),
+  };
+}
+
 function getDataDir(): string {
   const publicDataDir = path.join(process.cwd(), 'public', 'data');
   if (fs.existsSync(publicDataDir)) {
@@ -80,10 +92,18 @@ function getDataDir(): string {
   return path.join(process.cwd(), '..', 'data');
 }
 
+const isProductionBuild = process.env.NODE_ENV === 'production';
+let cachedAvailableMonths: MonthKey[] | null = null;
+const cachedMonthMenus = new Map<string, { meta: MonthKey; menus: DailyMenu[] } | null>();
+
 /**
  * 利用可能なすべての年月を取得（新しい順）
  */
 export function getAvailableMonths(): MonthKey[] {
+  if (isProductionBuild && cachedAvailableMonths) {
+    return cachedAvailableMonths;
+  }
+
   const dataDir = getDataDir();
   if (!fs.existsSync(dataDir)) return [];
 
@@ -103,16 +123,25 @@ export function getAvailableMonths(): MonthKey[] {
     });
   }
 
-  return months.sort((a, b) => {
+  const sorted = months.sort((a, b) => {
     if (a.year !== b.year) return b.year - a.year;
     return b.month - a.month;
   });
+
+  if (isProductionBuild) {
+    cachedAvailableMonths = sorted;
+  }
+  return sorted;
 }
 
 /**
  * 指定した年月（"2026-10" など）の献立データを読み込む
  */
 export function getMonthMenus(ym: string): { meta: MonthKey; menus: DailyMenu[] } | null {
+  if (isProductionBuild && cachedMonthMenus.has(ym)) {
+    return cachedMonthMenus.get(ym) ?? null;
+  }
+
   const match = /^(\d{4})-(\d{1,2})$/.exec(ym);
   if (!match) return null;
 
@@ -121,27 +150,31 @@ export function getMonthMenus(ym: string): { meta: MonthKey; menus: DailyMenu[] 
   const fileKey = `${year}_${month}`;
   const filePath = path.join(getDataDir(), `${fileKey}.json`);
 
-  if (!fs.existsSync(filePath)) return null;
+  if (!fs.existsSync(filePath)) {
+    if (isProductionBuild) cachedMonthMenus.set(ym, null);
+    return null;
+  }
 
   try {
     const raw = fs.readFileSync(filePath, 'utf-8');
     const parsed = JSON.parse(raw) as { menus?: DailyMenu[] };
-    return {
+    const result = {
       meta: { year, month, ym: `${year}-${month}`, fileKey },
       menus: parsed.menus || [],
     };
+    if (isProductionBuild) cachedMonthMenus.set(ym, result);
+    return result;
   } catch {
+    if (isProductionBuild) cachedMonthMenus.set(ym, null);
     return null;
   }
 }
 
 /**
- * 表示優先対象月（現在年月があれば当月、なければ最新月）を取得
+ * 表示優先対象月（日本時間の現在年月があれば当月、なければ最新月）を取得
  */
 export function getTargetDisplayMonth(): MonthKey | null {
-  const now = new Date();
-  const currentYear = now.getFullYear();
-  const currentMonth = now.getMonth() + 1;
+  const { year: currentYear, month: currentMonth } = getJstNowParts();
   const months = getAvailableMonths();
   return (
     months.find((m) => m.year === currentYear && m.month === currentMonth) ||
@@ -207,22 +240,41 @@ export function getFacilityMonthStats(menus: DailyMenu[]): FacilityMonthStats {
   let sumProtein = 0;
   let sumFat = 0;
   let sumSalt = 0;
+  let countEnergy = 0;
+  let countProtein = 0;
+  let countFat = 0;
+  let countSalt = 0;
+
   for (const m of sorted) {
-    sumEnergy += m.nutrition.energy_kcal;
-    sumProtein += m.nutrition.protein_g;
-    sumFat += m.nutrition.fat_g;
-    sumSalt += m.nutrition.salt_g;
+    if (typeof m.nutrition?.energy_kcal === 'number') {
+      sumEnergy += m.nutrition.energy_kcal;
+      countEnergy += 1;
+    }
+    if (typeof m.nutrition?.protein_g === 'number') {
+      sumProtein += m.nutrition.protein_g;
+      countProtein += 1;
+    }
+    if (typeof m.nutrition?.fat_g === 'number') {
+      sumFat += m.nutrition.fat_g;
+      countFat += 1;
+    }
+    if (typeof m.nutrition?.salt_g === 'number') {
+      sumSalt += m.nutrition.salt_g;
+      countSalt += 1;
+    }
   }
 
-  const count = sorted.length;
   return {
-    totalDays: count,
+    totalDays: sorted.length,
     chopstickDates,
-    avgNutrition: {
-      energyKcal: Math.round(sumEnergy / count),
-      proteinG: Math.round((sumProtein / count) * 10) / 10,
-      fatG: Math.round((sumFat / count) * 10) / 10,
-      saltG: Math.round((sumSalt / count) * 10) / 10,
-    },
+    avgNutrition:
+      countEnergy > 0 && countProtein > 0 && countFat > 0 && countSalt > 0
+        ? {
+            energyKcal: Math.round(sumEnergy / countEnergy),
+            proteinG: Math.round((sumProtein / countProtein) * 10) / 10,
+            fatG: Math.round((sumFat / countFat) * 10) / 10,
+            saltG: Math.round((sumSalt / countSalt) * 10) / 10,
+          }
+        : null,
   };
 }

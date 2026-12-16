@@ -1,7 +1,6 @@
 import os
 import sys
 import argparse
-import base64
 import json
 from pathlib import Path
 from pydantic import BaseModel, Field
@@ -34,22 +33,29 @@ logger = logging.getLogger(__name__)
 from google import genai
 from google.genai import types
 
+RENDER_ZOOM = 300 / 72  # 300 DPI相当
+API_TIMEOUT_SECONDS = 600
+
+
 # 出力データのスキーマ定義 (Pydantic)
 class MetaInfo(BaseModel):
     year_month: str = Field(description="令和X年X月")
     target: str = Field(description="こんだてよてい表（小学校用）など")
     facility_name: str = Field(description="〇〇給食センターなど")
 
+
 class Ingredients(BaseModel):
     energy_source: list[str] = Field(description="おもにねつやちからのもとになるもの")
     body_building: list[str] = Field(description="おもにからだをつくるもの")
     body_regulating: list[str] = Field(description="おもにからだのちょうしをととのえるもの")
+
 
 class Nutrition(BaseModel):
     energy_kcal: float | None = Field(description="エネルギー(Kcal)")
     protein_g: float | None = Field(description="たんぱく質(g)")
     fat_g: float | None = Field(description="脂質(g)")
     salt_g: float | None = Field(description="塩分(g)")
+
 
 class DailyMenu(BaseModel):
     date: int = Field(description="日 (数値)")
@@ -59,160 +65,13 @@ class DailyMenu(BaseModel):
     ingredients: Ingredients = Field(description="各種材料")
     nutrition: Nutrition = Field(description="栄養価データ")
 
+
 class MonthlyMenuReport(BaseModel):
     meta: MetaInfo
     daily_menus: list[DailyMenu]
 
-def get_all_pdfs() -> list[Path]:
-    """downloads フォルダから全てのPDFファイルを取得する"""
-    downloads_dir = BASE_DIR / "downloads"
-    if not downloads_dir.exists():
-        return []
-        
-    return list(downloads_dir.glob("**/*.pdf"))
 
-def detect_chopsticks_mapping(pdf_path: Path) -> dict:
-    """OpenCVとPyMuPDFを使用して、物理的なレイアウトからお箸判定(丸の有無)を高精度に抽出する"""
-    logger.info(f"[{pdf_path.name}] OpenCVによる箸フラグ(〇)の画像解析を開始...")
-    doc = fitz.open(pdf_path)
-    page = doc.load_page(0)
-    
-    # 1. カレンダー列のヘッダー「日」を探す (Dynamic Anchor)
-    anchor_x = None
-    words = page.get_text("words")
-    for w in words:
-        x0, y0, x1, y1, text = w[:5]
-        if 40 < y0 < 150 and x0 < 200 and text.strip() == "日":
-            anchor_x = (x0 + x1) / 2
-            break
-            
-    if anchor_x is None:
-        logger.warning(f"[{pdf_path.name}] ヘッダー『日』が見つからなかったため、OpenCV解析をスキップします。")
-        return {}
-
-    # 2. 画像から真円度と半径の高い 〇 を抽出
-    zoom = 300 / 72
-    mat = fitz.Matrix(zoom, zoom)
-    pix = page.get_pixmap(matrix=mat, alpha=False)
-    img_data = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
-    img_gray = cv2.cvtColor(img_data, cv2.COLOR_RGB2GRAY) if pix.n == 3 else cv2.cvtColor(img_data, cv2.COLOR_RGBA2GRAY)
-    
-    thresh = cv2.adaptiveThreshold(img_gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 15, 5)
-    contours, _ = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
-    
-    circles = []
-    anchor_x_300dpi = float(anchor_x) * zoom
-    for cnt in contours:
-        approx = cv2.approxPolyDP(cnt, 0.01 * cv2.arcLength(cnt, True), True)
-        if len(approx) > 8:
-            (cx, cy), radius = cv2.minEnclosingCircle(cnt)
-            if 20 < radius < 50 and cv2.contourArea(cnt) > 0:
-                circularity = cv2.contourArea(cnt) / (np.pi * (radius ** 2))
-                if 0.5 < circularity < 1.2:
-                    if abs(cx - anchor_x_300dpi) < 100:
-                        circles.append((int(cx), int(cy), int(radius)))
-
-    # 3. 日付と〇図形のマッチング
-    date_needs_chopsticks = {}
-    for w in words:
-        x0, y0, x1, y1, text = w[:5]
-        text_center_x = (x0 + x1) / 2
-        if text.strip().isdigit() and 1 <= int(text.strip()) <= 31:
-            if abs(text_center_x - anchor_x) < 30: 
-                day_text = text.strip()
-                day = int(day_text)
-                text_center_y_300dpi = ((y0 + y1) / 2) * zoom
-                text_center_x_300dpi = ((x0 + x1) / 2) * zoom
-                
-                # 手法A: 従来の〇印とのマッチング (中学校用)
-                has_circle = False
-                for cx, cy, cr in circles:
-                    dist = np.sqrt((cx - text_center_x_300dpi)**2 + (cy - text_center_y_300dpi)**2)
-                    if dist < 60: 
-                        has_circle = True
-                        break
-                
-                # 手法B: 2026年4月以降の小学校用「左側のアイコン」のピクセル密度検知
-                has_icon = False
-                # 日付セルの左横の中空領域をスキャン (X: 日付基準から-120px〜-30pxの範囲)
-                icon_region_left = int(anchor_x_300dpi - 120)
-                icon_region_right = int(anchor_x_300dpi - 30)
-                icon_region_top = int(y0 * zoom - 10)
-                icon_region_bottom = int(y1 * zoom + 10)
-                
-                if icon_region_left > 0 and icon_region_top > 0 and icon_region_bottom < thresh.shape[0]:
-                    density = cv2.countNonZero(thresh[icon_region_top:icon_region_bottom, icon_region_left:icon_region_right])
-                    # 罫線のノイズ（通常約400px前後）を大幅に超える黒ピクセルがあればアイコン有りと判定
-                    if density > 800:
-                        has_icon = True
-                
-                date_needs_chopsticks[day] = has_circle or has_icon
-
-                
-    logger.info(f"[{pdf_path.name}] 画像解析完了: {len(date_needs_chopsticks)}日分のお箸フラグを抽出しました。")
-    return date_needs_chopsticks
-
-def transcribe_pdf(pdf_path: Path, model_name: str = "gemini-3.8-flash", project_id: str | None = None, location: str = "global") -> str:
-    """Gemini APIを使用してPDFから構造化データを抽出する"""
-    
-    # Vertex AI の場合
-    # credentials は GOOGLE_APPLICATION_CREDENTIALS 環境変数または gcloud auth application-default login から自動取得される前提
-    if not project_id:
-        # 環境変数からプロジェクトIDを取得してみる（GoogleCloudShellなどの場合）
-        project_id = os.environ.get("GOOGLE_CLOUD_PROJECT")
-        if not project_id:
-            raise ValueError("GCPプロジェクトIDが見つかりません。--project 引数で指定してください。")
-            
-    client = genai.Client(vertexai=True, project=project_id, location=location)
-    logger.info(f"Vertex AI (プロジェクト: {project_id}, リージョン: {location}) を使用して接続します...")
-    
-    logger.info(f"ファイル {pdf_path.name} を画像に変換中...")
-    
-    # 変換した画像の保存先 (月別ディレクトリ)
-    month_dir_name = pdf_path.parent.name
-    images_dir = BASE_DIR / "images" / month_dir_name
-    images_dir.mkdir(parents=True, exist_ok=True)
-    
-    image_parts = []
-    
-    # PyMuPDFでPDFを開く
-    doc = fitz.open(pdf_path)
-    if len(doc) > 0:
-        page_num = 0  # 1ページ目のみ処理する
-        page = doc.load_page(page_num)
-        
-        # 背景が透過してGemini側で真っ黒になるのを防ぐため、明示的に白背景を敷く
-        page.wrap_contents()
-        page.draw_rect(page.rect, color=(1, 1, 1), fill=(1, 1, 1), overlay=False)
-        
-        # 300 DPI相当でレンダリング (zoom = 300/72 = 4.166...)
-        zoom = 300 / 72
-        mat = fitz.Matrix(zoom, zoom)
-        pix = page.get_pixmap(matrix=mat, alpha=False)
-        
-        # PNGとして保存
-        image_filename = f"{pdf_path.stem}_page{page_num + 1}.png"
-        image_path = images_dir / image_filename
-        pix.save(str(image_path))
-        logger.info(f"[ログ] 画像を保存しました: {image_filename}")
-        
-        logger.info("[ログ] 画像をメモリにロードしてAPI送信用のPartオブジェクトを作成しています...")
-        # API送信用のPartオブジェクトを作成
-        with open(image_path, "rb") as f:
-            image_bytes = f.read()
-            
-        image_parts.append(
-            types.Part.from_bytes(
-                data=image_bytes,
-                mime_type='image/png',
-            )
-        )
-        
-    doc.close()
-
-    logger.info(f"[ログ] モデル '{model_name}' を使用して呼び出し準備完了...")
-    
-    prompt = """あなたはプロフェッショナルなデータ抽出AIです。
+PROMPT = """あなたはプロフェッショナルなデータ抽出AIです。
 添付された小・中学校の給食献立表の画像から、必要な情報を読み取り、後続のプログラムで処理しやすい厳格なJSONフォーマットで出力してください。
 
 【抽出範囲と除外条件（重要）】
@@ -271,12 +130,167 @@ def transcribe_pdf(pdf_path: Path, model_name: str = "gemini-3.8-flash", project
   ]
 }"""
 
-    # 画像とプロンプトを結合してプロンプトデータを作成
-    contents = image_parts + [prompt]
+
+def get_all_pdfs() -> list[Path]:
+    """downloads フォルダから全てのPDFファイルを取得する"""
+    downloads_dir = BASE_DIR / "downloads"
+    if not downloads_dir.exists():
+        return []
+    return sorted(downloads_dir.glob("**/*.pdf"))
+
+
+def _detect_chopsticks_from_rendered(words, pix: fitz.Pixmap, pdf_name: str) -> dict[int, bool]:
+    """レンダリング済みの1ページ目 Pixmap とテキスト座標からお箸フラグを抽出する"""
+    logger.info(f"[{pdf_name}] OpenCVによる箸フラグ(〇)の画像解析を開始...")
+
+    # 1. カレンダー列のヘッダー「日」を探す (Dynamic Anchor)
+    anchor_x = None
+    for w in words:
+        x0, y0, x1, y1, text = w[:5]
+        if 40 < y0 < 150 and x0 < 200 and text.strip() == "日":
+            anchor_x = (x0 + x1) / 2
+            break
+
+    if anchor_x is None:
+        logger.warning(f"[{pdf_name}] ヘッダー『日』が見つからなかったため、OpenCV解析をスキップします。")
+        return {}
+
+    # 2. 画像から真円度と半径の高い 〇 を抽出
+    img_data = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+    img_gray = cv2.cvtColor(img_data, cv2.COLOR_RGB2GRAY) if pix.n == 3 else cv2.cvtColor(img_data, cv2.COLOR_RGBA2GRAY)
+
+    thresh = cv2.adaptiveThreshold(img_gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 15, 5)
+    contours, _ = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+
+    circles = []
+    anchor_x_300dpi = float(anchor_x) * RENDER_ZOOM
+    for cnt in contours:
+        approx = cv2.approxPolyDP(cnt, 0.01 * cv2.arcLength(cnt, True), True)
+        if len(approx) > 8:
+            (cx, cy), radius = cv2.minEnclosingCircle(cnt)
+            if 20 < radius < 50 and cv2.contourArea(cnt) > 0:
+                circularity = cv2.contourArea(cnt) / (np.pi * (radius ** 2))
+                if 0.5 < circularity < 1.2 and abs(cx - anchor_x_300dpi) < 100:
+                    circles.append((int(cx), int(cy), int(radius)))
+
+    # 3. 日付と〇図形のマッチング
+    date_needs_chopsticks: dict[int, bool] = {}
+    for w in words:
+        x0, y0, x1, y1, text = w[:5]
+        text_center_x = (x0 + x1) / 2
+        stripped = text.strip()
+        if stripped.isdigit() and 1 <= int(stripped) <= 31:
+            if abs(text_center_x - anchor_x) < 30:
+                day = int(stripped)
+                text_center_y_300dpi = ((y0 + y1) / 2) * RENDER_ZOOM
+                text_center_x_300dpi = text_center_x * RENDER_ZOOM
+
+                # 手法A: 従来の〇印とのマッチング (中学校用)
+                has_circle = any(
+                    np.hypot(cx - text_center_x_300dpi, cy - text_center_y_300dpi) < 60
+                    for cx, cy, _ in circles
+                )
+
+                # 手法B: 2026年4月以降の小学校用「左側のアイコン」のピクセル密度検知
+                has_icon = False
+                icon_region_left = int(anchor_x_300dpi - 120)
+                icon_region_right = int(anchor_x_300dpi - 30)
+                icon_region_top = int(y0 * RENDER_ZOOM - 10)
+                icon_region_bottom = int(y1 * RENDER_ZOOM + 10)
+
+                if icon_region_left > 0 and icon_region_top > 0 and icon_region_bottom < thresh.shape[0]:
+                    density = cv2.countNonZero(thresh[icon_region_top:icon_region_bottom, icon_region_left:icon_region_right])
+                    # 罫線のノイズ（通常約400px前後）を大幅に超える黒ピクセルがあればアイコン有りと判定
+                    if density > 800:
+                        has_icon = True
+
+                date_needs_chopsticks[day] = has_circle or has_icon
+
+    logger.info(f"[{pdf_name}] 画像解析完了: {len(date_needs_chopsticks)}日分のお箸フラグを抽出しました。")
+    return date_needs_chopsticks
+
+
+def detect_chopsticks_mapping(pdf_path: Path) -> dict[int, bool]:
+    """OpenCVとPyMuPDFを使用して、物理的なレイアウトからお箸判定(丸の有無)を高精度に抽出する"""
+    with fitz.open(pdf_path) as doc:
+        if len(doc) == 0:
+            return {}
+        page = doc.load_page(0)
+        words = page.get_text("words")
+        pix = page.get_pixmap(matrix=fitz.Matrix(RENDER_ZOOM, RENDER_ZOOM), alpha=False)
+        return _detect_chopsticks_from_rendered(words, pix, pdf_path.name)
+
+
+def _create_genai_client(project_id: str | None, location: str):
+    if not project_id:
+        project_id = os.environ.get("GOOGLE_CLOUD_PROJECT")
+        if not project_id:
+            raise ValueError("GCPプロジェクトIDが見つかりません。--project 引数で指定してください。")
+    logger.info(f"Vertex AI (プロジェクト: {project_id}, リージョン: {location}) を使用して接続します...")
+    return genai.Client(
+        vertexai=True,
+        project=project_id,
+        location=location,
+        http_options=types.HttpOptions(timeout=API_TIMEOUT_SECONDS * 1000),
+    )
+
+
+def transcribe_pdf(
+    pdf_path: Path,
+    model_name: str = "gemini-3.8-flash",
+    project_id: str | None = None,
+    location: str = "global",
+    client=None,
+) -> tuple[str, dict[int, bool]]:
+    """Gemini APIとOpenCVを使用して、1回の300DPIレンダリングから構造化データと箸フラグを抽出する"""
+    if client is None:
+        client = _create_genai_client(project_id, location)
+
+    logger.info(f"ファイル {pdf_path.name} を画像に変換中...")
+
+    # 変換した画像の保存先 (月別ディレクトリ)
+    month_dir_name = pdf_path.parent.name
+    images_dir = BASE_DIR / "images" / month_dir_name
+    images_dir.mkdir(parents=True, exist_ok=True)
+
+    image_parts = []
+    cv_chopsticks_flags: dict[int, bool] = {}
+
+    # PyMuPDFでPDFを開き、1ページ目のレンダリング結果をGemini送信用とOpenCV解析用の両方で再利用する
+    with fitz.open(pdf_path) as doc:
+        if len(doc) > 0:
+            page_num = 0
+            page = doc.load_page(page_num)
+            words = page.get_text("words")
+
+            # 背景が透過してGemini側で真っ黒になるのを防ぐため、明示的に白背景を敷く
+            page.wrap_contents()
+            page.draw_rect(page.rect, color=(1, 1, 1), fill=(1, 1, 1), overlay=False)
+
+            pix = page.get_pixmap(matrix=fitz.Matrix(RENDER_ZOOM, RENDER_ZOOM), alpha=False)
+
+            # OpenCVによる箸フラグ判定（同じ300DPI Pixmapを再利用して二重レンダリングを回避）
+            cv_chopsticks_flags = _detect_chopsticks_from_rendered(words, pix, pdf_path.name)
+
+            # PNGバイト列をメモリ上で生成し、ディスク保存＋API送信に同時利用（再読み込み不要）
+            image_bytes = pix.tobytes("png")
+            image_filename = f"{pdf_path.stem}_page{page_num + 1}.png"
+            image_path = images_dir / image_filename
+            image_path.write_bytes(image_bytes)
+            logger.info(f"[ログ] 画像を保存しました: {image_filename}")
+
+            image_parts.append(
+                types.Part.from_bytes(
+                    data=image_bytes,
+                    mime_type='image/png',
+                )
+            )
+
+    logger.info(f"[ログ] モデル '{model_name}' を使用して呼び出し準備完了...")
+    contents = image_parts + [PROMPT]
 
     logger.info(f"[ログ] {model_name} の generate_content を開始します。（API通信中です。数十秒〜数分かかる場合があります...）")
-    
-    # タイムアウト付きでAPIを呼び出すための内部関数
+
     def _call_api():
         return client.models.generate_content(
             model=model_name,
@@ -284,33 +298,37 @@ def transcribe_pdf(pdf_path: Path, model_name: str = "gemini-3.8-flash", project
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
                 response_schema=MonthlyMenuReport,
-                temperature=0.1, # より安定的・決定論的な抽出のため低めに設定
+                temperature=0.1,  # より安定的・決定論的な抽出のため低めに設定
             ),
         )
 
-    # 最大10分(600秒)でタイムアウトさせる
-    TIMEOUT_SECONDS = 600
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-        future = executor.submit(_call_api)
-        try:
-            response = future.result(timeout=TIMEOUT_SECONDS)
-            logger.info(f"[ログ] generate_content からの応答を正常に受信しました！")
-            
-            # トークン消費量の出力
-            if response.usage_metadata:
-                usage = response.usage_metadata
-                logger.info(f"消費トークン: 入力={usage.prompt_token_count}, 出力={usage.candidates_token_count}, 合計={usage.total_token_count}")
-                
-            return response.text
-        except concurrent.futures.TimeoutError:
-            logger.error(f"[エラー] APIからの応答が {TIMEOUT_SECONDS} 秒を超えたため、タイムアウトとして処理を強制中断しました。")
-            raise TimeoutError(f"Gemini API 呼び出しが {TIMEOUT_SECONDS} 秒でタイムアウトしました。")
+    # タイムアウト時に with ブロックの shutdown(wait=True) でハングしないよう明示的に shutdown(wait=False) する
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(_call_api)
+    try:
+        response = future.result(timeout=API_TIMEOUT_SECONDS)
+        logger.info("[ログ] generate_content からの応答を正常に受信しました！")
+
+        if response.usage_metadata:
+            usage = response.usage_metadata
+            logger.info(
+                f"消費トークン: 入力={usage.prompt_token_count}, "
+                f"出力={usage.candidates_token_count}, 合計={usage.total_token_count}"
+            )
+
+        return response.text, cv_chopsticks_flags
+    except concurrent.futures.TimeoutError:
+        logger.error(f"[エラー] APIからの応答が {API_TIMEOUT_SECONDS} 秒を超えたため、タイムアウトとして処理を強制中断しました。")
+        raise TimeoutError(f"Gemini API 呼び出しが {API_TIMEOUT_SECONDS} 秒でタイムアウトしました。")
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
 
 def main():
     parser = argparse.ArgumentParser(description="PDF献立表からGemini APIでデータを構造化抽出します。")
-    parser.add_argument("--model", type=str, default="gemini-3.8-flash", 
+    parser.add_argument("--model", type=str, default="gemini-3.8-flash",
                         help="使用するGeminiのモデル名 (デフォルト: gemini-3.8-flash)")
-    parser.add_argument("--pdf", type=str, 
+    parser.add_argument("--pdf", type=str,
                         help="特定のPDFファイルを指定する場合のパス (指定がない場合はdownloadsから全取得して未処理のものを実行)")
     parser.add_argument("--output-dir", type=str, default="raw_results",
                         help="結果のJSONを保存するディレクトリ名 (デフォルト: raw_results)")
@@ -322,16 +340,14 @@ def main():
                         help="Vertex AI 用のリージョン (デフォルト: global)")
     parser.add_argument("--year", type=int, help="特定の年月のみ処理する場合の対象年")
     parser.add_argument("--month", type=int, help="特定の年月のみ処理する場合の対象月")
-    
+
     args = parser.parse_args()
-    
+
     try:
-        # 1. 保存先の準備
         output_dir = BASE_DIR / args.output_dir
         output_dir.mkdir(parents=True, exist_ok=True)
-        
-        # 2. 対象PDFのリストアップ
-        target_pdfs = []
+
+        target_pdfs: list[Path] = []
         if args.pdf:
             pdf_path = Path(args.pdf)
             if not pdf_path.exists():
@@ -340,65 +356,73 @@ def main():
         elif args.year and args.month:
             target_dir = BASE_DIR / "downloads" / f"{args.year:04d}{args.month:02d}"
             if target_dir.exists():
-                target_pdfs = list(target_dir.glob("*.pdf"))
+                target_pdfs = sorted(target_dir.glob("*.pdf"))
             if not target_pdfs:
                 logger.warning(f"指定された年月 ({args.year}/{args.month}) のPDFが見つかりません: {target_dir}")
-                return
+                sys.exit(1)
         else:
             target_pdfs = get_all_pdfs()
             if not target_pdfs:
                 logger.warning("処理対象のPDFファイルが見つかりません。先にダウンロードを実行してください。")
                 return
-                
+
         logger.info(f"処理対象となるPDFは {len(target_pdfs)} 件です。")
-        
-        # 3. 各PDFに対して文字起こしを実行
+
+        client = None
+        failed_count = 0
+
         for pdf_path in target_pdfs:
-            # 出力先の決定 (月別ディレクトリ)
             month_dir_name = pdf_path.parent.name
             month_output_dir = output_dir / month_dir_name
             month_output_dir.mkdir(parents=True, exist_ok=True)
-            
+
             output_filename = f"{pdf_path.stem}.json"
             output_path = month_output_dir / output_filename
-            
-            # すでに処理済みかチェック
+
             if output_path.exists() and not args.force:
                 logger.info(f"スキップ: {output_filename} は既に存在します。（上書きするには --force を指定）")
                 continue
-                
+
+            if client is None:
+                client = _create_genai_client(args.project, args.location)
+
             logger.info(f"--- {pdf_path.name} の処理を開始 ---")
-            
+
             try:
-                json_result = transcribe_pdf(
-                    pdf_path, 
+                json_result, cv_chopsticks_flags = transcribe_pdf(
+                    pdf_path,
                     model_name=args.model,
                     project_id=args.project,
-                    location=args.location
+                    location=args.location,
+                    client=client,
                 )
                 parsed_data = json.loads(json_result)
-                
+
                 # 画像解析で箸判定フラグを上書き
-                cv_chopsticks_flags = detect_chopsticks_mapping(pdf_path)
                 for menu in parsed_data.get("daily_menus", []):
                     day = menu.get("date")
                     if day in cv_chopsticks_flags:
                         menu["needs_chopsticks"] = cv_chopsticks_flags[day]
-                        
+
                 with open(output_path, "w", encoding="utf-8") as f:
                     json.dump(parsed_data, f, ensure_ascii=False, indent=2)
-                    
+
                 logger.info(f"抽出完了! 結果を保存しました: {output_path}")
             except Exception as e:
+                failed_count += 1
                 logger.error(f"[{pdf_path.name}] の処理中にエラーが発生しました: {e}")
-                # エラーが出ても次のファイルの処理を継続する
                 continue
-                
+
+        if failed_count > 0:
+            logger.error(f"{failed_count} 件のPDF処理に失敗しました。")
+            sys.exit(1)
+
         logger.info("全ての処理が完了しました。")
-        
+
     except Exception as e:
         logger.error(f"予期せぬエラーが発生しました: {e}")
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

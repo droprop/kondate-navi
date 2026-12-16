@@ -3,7 +3,7 @@ import sys
 import argparse
 import json
 from pathlib import Path
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 import concurrent.futures
 import logging
 
@@ -27,22 +27,28 @@ logger = logging.getLogger(__name__)
 from google import genai
 from google.genai import types
 
+API_TIMEOUT_SECONDS = 180
+
+
 # スキーマ定義 (元のJSON構造を厳格に保持するため)
 class MetaInfo(BaseModel):
     year_month: str
     target: str
     facility_name: str
 
+
 class Ingredients(BaseModel):
     energy_source: list[str]
     body_building: list[str]
     body_regulating: list[str]
+
 
 class Nutrition(BaseModel):
     energy_kcal: float | None
     protein_g: float | None
     fat_g: float | None
     salt_g: float | None
+
 
 class DailyMenu(BaseModel):
     date: int
@@ -51,6 +57,7 @@ class DailyMenu(BaseModel):
     menu_items: list[str]
     ingredients: Ingredients
     nutrition: Nutrition
+
 
 class MonthlyMenuReport(BaseModel):
     meta: MetaInfo
@@ -94,9 +101,10 @@ PROMPT_TEMPLATE = """あなたは、学校給食の献立データを解析し�
 {source_json}
 """
 
+
 def enrich_json(client, model_name: str, source_json_str: str) -> str:
     prompt = PROMPT_TEMPLATE.format(source_json=source_json_str)
-    
+
     def _call_api():
         return client.models.generate_content(
             model=model_name,
@@ -104,21 +112,27 @@ def enrich_json(client, model_name: str, source_json_str: str) -> str:
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
                 response_schema=MonthlyMenuReport,
-                temperature=0.0, # 決定論的に動作させるため0
+                temperature=0.0,  # 決定論的に動作させるため0
             ),
         )
 
-    TIMEOUT_SECONDS = 180
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-        future = executor.submit(_call_api)
-        try:
-            response = future.result(timeout=TIMEOUT_SECONDS)
-            if response.usage_metadata:
-                usage = response.usage_metadata
-                logger.info(f"消費トークン: 入力={usage.prompt_token_count}, 出力={usage.candidates_token_count}, 合計={usage.total_token_count}")
-            return response.text
-        except concurrent.futures.TimeoutError:
-            raise TimeoutError(f"Gemini API 呼び出しが {TIMEOUT_SECONDS} 秒でタイムアウトしました。")
+    # タイムアウト時に with ブロックの shutdown(wait=True) でハングしないよう明示的に shutdown(wait=False) する
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(_call_api)
+    try:
+        response = future.result(timeout=API_TIMEOUT_SECONDS)
+        if response.usage_metadata:
+            usage = response.usage_metadata
+            logger.info(
+                f"消費トークン: 入力={usage.prompt_token_count}, "
+                f"出力={usage.candidates_token_count}, 合計={usage.total_token_count}"
+            )
+        return response.text
+    except concurrent.futures.TimeoutError:
+        raise TimeoutError(f"Gemini API 呼び出しが {API_TIMEOUT_SECONDS} 秒でタイムアウトしました。")
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
 
 def main():
     parser = argparse.ArgumentParser(description="生JSONをVertex AIでリッチ化（絵文字/主菜フラグ付与）します。")
@@ -128,16 +142,13 @@ def main():
     parser.add_argument("--year", type=int, help="処理対象の年")
     parser.add_argument("--month", type=int, help="処理対象の月")
     parser.add_argument("--file", type=str, help="特定のJSONファイルを処理する場合")
-    
+
     args = parser.parse_args()
-    
-    project_id = args.project or os.environ.get("GOOGLE_CLOUD_PROJECT")
-    client = genai.Client(vertexai=True, project=project_id, location=args.location)
-    
+
     raw_results_dir = BASE_DIR / "raw_results"
     results_dir = BASE_DIR / "results"
-    target_files = []
-    
+    target_files: list[Path] = []
+
     if args.file:
         f = Path(args.file)
         if f.exists():
@@ -146,73 +157,89 @@ def main():
         month_str = f"{args.year:04d}{args.month:02d}"
         month_dir = raw_results_dir / month_str
         if month_dir.exists():
-            target_files = list(month_dir.glob("*.json"))
+            target_files = sorted(month_dir.glob("*.json"))
     else:
-        target_files = list(raw_results_dir.glob("**/*.json"))
-        
+        target_files = sorted(raw_results_dir.glob("**/*.json"))
+
     if not target_files:
         logger.info("処理対象のJSONファイルが見つかりません。")
+        if args.year and args.month:
+            sys.exit(1)
         return
-        
+
+    client = None
+    failed_count = 0
+
     for json_path in target_files:
         logger.info(f"--- リッチ化処理開始: {json_path.name} ---")
         try:
-            with open(json_path, "r", encoding="utf-8") as f:
-                source_json_str = f.read()
-            
             # 出力先のパスを決定する (raw_results -> results)
-            # 例: raw_results/202602/xxx.json -> results/202602/xxx.json
             try:
                 rel_path = json_path.relative_to(raw_results_dir)
                 out_path = results_dir / rel_path
             except ValueError:
-                # --file で絶対パス等で指定された場合など、raw_results配下でない場合のフォールバック
                 out_path = results_dir / json_path.name
-                
+
             out_path.parent.mkdir(parents=True, exist_ok=True)
-            
+
             # 生データ (raw) と リッチ化済みデータ (out) の更新日時を比較
             if out_path.exists():
                 raw_mtime = json_path.stat().st_mtime
                 out_mtime = out_path.stat().st_mtime
-                
-                # リッチ化済みデータの方が新しければスキップ、生データの方が新しければ再実行
+
                 if out_mtime >= raw_mtime:
                     logger.info(f"スキップ: {out_path.name} は最新の状態です（生データより新しい更新日時）。")
                     continue
                 else:
                     logger.info(f"再実行: {out_path.name} は生データが更新されているため、リッチ化をやり直します。")
 
+            if client is None:
+                project_id = args.project or os.environ.get("GOOGLE_CLOUD_PROJECT")
+                client = genai.Client(
+                    vertexai=True,
+                    project=project_id,
+                    location=args.location,
+                    http_options=types.HttpOptions(timeout=API_TIMEOUT_SECONDS * 1000),
+                )
+
+            source_json_str = json_path.read_text(encoding="utf-8")
+
             logger.info("Vertex AI にリッチ化リクエストを送信中...")
             enriched_str = enrich_json(client, args.model, source_json_str)
-            
+
             # パースして検証
             parsed = json.loads(enriched_str)
-            
+
             # 生データ（raw）をベースとし、AIが生成した menu_items のみ安全にマージする
             # （AIによる曜日や栄養価、日付などの予期せぬ書き換えを防止）
             raw_data = json.loads(source_json_str)
-            enriched_items_by_date = {}
-            for daily in parsed.get("daily_menus", []):
-                if "date" in daily and "menu_items" in daily:
-                    enriched_items_by_date[daily["date"]] = daily["menu_items"]
+            enriched_items_by_date = {
+                daily["date"]: daily["menu_items"]
+                for daily in parsed.get("daily_menus", [])
+                if "date" in daily and "menu_items" in daily
+            }
 
             for daily in raw_data.get("daily_menus", []):
                 d = daily.get("date")
                 if d in enriched_items_by_date:
                     daily["menu_items"] = enriched_items_by_date[d]
 
-            # 結果を出力先 (results ディレクトリ等) に保存
             with open(out_path, "w", encoding="utf-8") as f:
                 json.dump(raw_data, f, ensure_ascii=False, indent=2)
-                
+
             logger.info(f"完了: {out_path.name} に絵文字と主菜フラグを付与し、 {out_path} に保存しました。")
-            
+
         except Exception as e:
+            failed_count += 1
             logger.error(f"{json_path.name} の処理中にエラーが発生しました: {e}")
             continue
-            
+
+    if failed_count > 0:
+        logger.error(f"{failed_count} 件のリッチ化処理に失敗しました。")
+        sys.exit(1)
+
     logger.info("すべてのリッチ化処理が完了しました。")
+
 
 if __name__ == "__main__":
     main()

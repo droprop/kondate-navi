@@ -10,7 +10,18 @@ import { SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE, SEARCH_THUMBNAIL, buildPageSocia
 const outfit = Outfit({
   subsets: ["latin"],
   variable: "--font-outfit",
+  display: "swap",
 });
+
+function getMenuOrigin(): string | null {
+  const baseUrl = process.env.NEXT_PUBLIC_MENU_BASE_URL;
+  if (!baseUrl || !baseUrl.startsWith("http")) return null;
+  try {
+    return new URL(baseUrl).origin;
+  } catch {
+    return null;
+  }
+}
 
 export const viewport: Viewport = {
   themeColor: [{ color: "#f97316" }],
@@ -59,9 +70,14 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const menuOrigin = getMenuOrigin();
+
   return (
     <html lang="ja" className={outfit.variable} suppressHydrationWarning>
       <head>
+        {menuOrigin && (
+          <link rel="preconnect" href={menuOrigin} crossOrigin="anonymous" />
+        )}
         {/*
           Firebase Hosting は kondateboard-day.web.app / kondateboard-day.firebaseapp.com でも
           同一内容を配信するため、正規ホスト（kondateboard.rndesk.day）以外のアクセスは

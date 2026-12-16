@@ -3,6 +3,7 @@ import {
   getAvailableMonths,
   getTargetDisplayMonth,
   getMonthMenus,
+  getJstNowParts,
   FACILITIES,
 } from './lib/archive';
 import { SITE_URL, SITE_NAME, PAGE_IMAGE_SCHEMA } from './site';
@@ -32,8 +33,7 @@ const HOME_FAQ: HomeFaqItem[] = [
 ];
 
 export default function HomePage() {
-  const now = new Date();
-  const currentDay = now.getDate();
+  const { day: currentDay } = getJstNowParts();
 
   // 当月のデータがあれば当月、なければ最新の月を取得して初期プレビュー用の献立データを抽出
   const availableMonths = getAvailableMonths();

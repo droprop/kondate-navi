@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
-import Image from 'next/image';
 import {
   UtensilsCrossed,
   Settings,
@@ -16,7 +16,8 @@ import {
 
 import { SCHOOL_CATEGORIES, SCHOOL_MAPPING } from '../lib/schools';
 import type { MonthKey } from '../lib/archive';
-import { DailyMenu, sortMenuItems, parseMenuItem } from '../lib/menu';
+import type { DailyMenu } from '../lib/menu';
+import MenuDetailCard from './MenuDetailCard';
 import TodayView from './TodayView';
 import MonthListView from './MonthListView';
 import SettingsDialog from './SettingsDialog';
@@ -44,35 +45,283 @@ interface HomeClientProps {
   faqItems: HomeFaqItem[];
 }
 
+const SWR_PREFIX = 'swr_menu_';
+const MAX_CACHED_MONTHS = 18;
+const EMPTY_MENUS: DailyMenu[] = [];
+
+const emptySubscribe = () => () => {};
+
+interface ClientBootstrap {
+  mounted: boolean;
+  school: string;
+  cacheKey: string;
+  cachedMenus: DailyMenu[] | null;
+  isStandalone: boolean;
+  deviceOS: 'ios' | 'android' | 'other';
+}
+
+const SERVER_BOOTSTRAP: ClientBootstrap = {
+  mounted: false,
+  school: '',
+  cacheKey: '',
+  cachedMenus: null,
+  isStandalone: true,
+  deviceOS: 'other',
+};
+
+let lastBootstrapSig = '';
+let lastBootstrapSnap: ClientBootstrap = SERVER_BOOTSTRAP;
+let sessionHashSchool = '';
+
+function getClientBootstrap(): ClientBootstrap {
+  const hash = window.location.hash;
+  const storedSchool = safeGetStorage('selectedSchool') || '';
+  const now = new Date();
+  const cacheKey = `${now.getFullYear()}_${now.getMonth() + 1}`;
+  const sig = `${hash}|${storedSchool}|${sessionHashSchool}|${cacheKey}`;
+
+  if (sig === lastBootstrapSig && lastBootstrapSnap.mounted) {
+    return lastBootstrapSnap;
+  }
+
+  let school = storedSchool || sessionHashSchool;
+  if (hash.startsWith('#school=')) {
+    try {
+      const fromHash = decodeURIComponent(hash.slice('#school='.length));
+      if (SCHOOL_MAPPING[fromHash]) {
+        school = fromHash;
+        sessionHashSchool = fromHash;
+      }
+    } catch {
+      // 不正なパーセントエンコードのハッシュは無視
+    }
+  }
+  if (!SCHOOL_MAPPING[school]) {
+    school = '';
+  }
+
+  let cachedMenus: DailyMenu[] | null = null;
+  if (school) {
+    const raw = safeGetStorage(`${SWR_PREFIX}${cacheKey}`);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          cachedMenus = parsed;
+        }
+      } catch {
+        // 破損キャッシュは後続のネットワーク取得で復旧
+      }
+    }
+  }
+
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  const isStandalone =
+    window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true;
+
+  const ua = window.navigator.userAgent.toLowerCase();
+  const deviceOS: 'ios' | 'android' | 'other' = /iphone|ipad|ipod/.test(ua)
+    ? 'ios'
+    : /android/.test(ua)
+    ? 'android'
+    : 'other';
+
+  lastBootstrapSig = sig;
+  lastBootstrapSnap = {
+    mounted: true,
+    school,
+    cacheKey,
+    cachedMenus,
+    isStandalone,
+    deviceOS,
+  };
+  return lastBootstrapSnap;
+}
+
+function getServerBootstrap(): ClientBootstrap {
+  return SERVER_BOOTSTRAP;
+}
+
+const PRIMARY_FACILITY_GROUPS = [
+  {
+    facilityId: '1',
+    title: '第一調理場（小学校8校）',
+    schools: SCHOOL_CATEGORIES.primary.schools.filter((s) => s.facility.includes('第一調理場')),
+  },
+  {
+    facilityId: '2',
+    title: '第二調理場（小学校9校）',
+    schools: SCHOOL_CATEGORIES.primary.schools.filter((s) => s.facility.includes('第二調理場')),
+  },
+] as const;
+
+const FEATURE_ITEMS = [
+  {
+    title: 'PDFを開かずに1秒で今日の給食がわかる',
+    desc: '毎月公開される献立予定表PDFを探して拡大する必要はありません。選んだ学校の献立がすぐに開きます。',
+  },
+  {
+    title: 'お箸が必要な日を大きくお知らせ',
+    desc: '献立表のお箸マークを自動で判定し、「今日はおはしを持っていこう！」と分かりやすく表示します。',
+  },
+  {
+    title: '栄養価と三色食品群で夕飯づくりの参考に',
+    desc: 'カロリー・塩分・タンパク質・脂質と、赤・黄・緑の食材がわかるため、夕食の献立決めにも役立ちます。',
+  },
+] as const;
+
+function toDayKey(d: Date): string {
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+function safeGetStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function pruneOldMenuCaches(keepCount: number) {
+  try {
+    const keys: { key: string; sortVal: number }[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(SWR_PREFIX)) continue;
+      const m = /^swr_menu_(\d{4})_(\d{1,2})$/.exec(k);
+      const sortVal = m ? parseInt(m[1], 10) * 100 + parseInt(m[2], 10) : 0;
+      keys.push({ key: k, sortVal });
+    }
+    if (keys.length <= keepCount) return;
+    keys.sort((a, b) => a.sortVal - b.sortVal);
+    const removeCount = keys.length - keepCount;
+    for (let i = 0; i < removeCount; i += 1) {
+      localStorage.removeItem(keys[i].key);
+    }
+  } catch {
+    // ストレージアクセス不可環境では無視
+  }
+}
+
+function safeSetStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+    if (key.startsWith(SWR_PREFIX)) {
+      pruneOldMenuCaches(MAX_CACHED_MONTHS);
+    }
+  } catch {
+    // QuotaExceededError 等では古い月キャッシュを整理して1回だけ再試行
+    pruneOldMenuCaches(4);
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // プライベートブラウズ等で保存不可の場合はメモリキャッシュのみで動作継続
+    }
+  }
+}
+
+type TransitionDirection = 'forward' | 'backward';
+
+interface ViewTransitionLike {
+  ready?: Promise<void>;
+  finished?: Promise<void>;
+}
+
+type StartViewTransitionDoc = Document & {
+  startViewTransition?: (
+    callbackOrOptions:
+      | (() => void)
+      | { update: () => void; types?: string[] }
+  ) => ViewTransitionLike;
+};
+
+function runViewTransition(updateFn: () => void, direction?: TransitionDirection) {
+  if (typeof document === 'undefined' || typeof window === 'undefined') {
+    updateFn();
+    return;
+  }
+  const prefersReduced =
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const doc = document as StartViewTransitionDoc;
+
+  if (prefersReduced || typeof doc.startViewTransition !== 'function') {
+    updateFn();
+    return;
+  }
+
+  const syncUpdate = () => {
+    flushSync(updateFn);
+  };
+
+  let transition: ViewTransitionLike | undefined;
+  try {
+    if (direction && 'ViewTransitionTypeSet' in window) {
+      transition = doc.startViewTransition({
+        update: syncUpdate,
+        types: [direction],
+      });
+    } else {
+      transition = doc.startViewTransition(syncUpdate);
+    }
+  } catch {
+    // startViewTransition のオーバーロード非対応ブラウザ向けフォールバック
+    try {
+      transition = doc.startViewTransition(syncUpdate);
+    } catch {
+      updateFn();
+      return;
+    }
+  }
+
+  // 連続タップで前のトランジションが中断された場合の未処理Rejectionを抑制
+  transition?.ready?.catch(() => {});
+  transition?.finished?.catch(() => {});
+}
+
 export default function HomeClient({
   facilitySamples,
   latestMonth,
   recentMonths,
   faqItems,
 }: HomeClientProps) {
+  const bootstrap = useSyncExternalStore(
+    emptySubscribe,
+    getClientBootstrap,
+    getServerBootstrap
+  );
+
   const [menusCache, setMenusCache] = useState<Record<string, DailyMenu[]>>({});
-  const [loading, setLoading] = useState(true);
-  const [selectedSchool, setSelectedSchool] = useState<string>('');
+  const [failedMonths, setFailedMonths] = useState<Record<string, boolean>>({});
+  const [userSelectedSchool, setUserSelectedSchool] = useState<string | null>(null);
   const [isSettingOpen, setIsSettingOpen] = useState(false);
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [viewMode, setViewMode] = useState<'today' | 'calendar'>('today');
-  const [isStandalone, setIsStandalone] = useState(true); // 初期値trueでチラつき防止
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
-  const [deviceOS, setDeviceOS] = useState<'ios' | 'android' | 'other'>('other');
   const [previewFacilityIdx, setPreviewFacilityIdx] = useState(0);
-  const [isMounted, setIsMounted] = useState(false);
+
+  const selectedSchool = userSelectedSchool ?? bootstrap.school;
+  const isMounted = bootstrap.mounted;
+  const isStandalone = bootstrap.isStandalone;
+  const deviceOS = bootstrap.deviceOS;
+
+  // このセッション内でネットワーク再検証済みの月キー（通信エラー時は登録せず再訪時に再試行可能にする）
+  const fetchedMonthsRef = useRef<Set<string>>(new Set());
+  // PWAを翌朝バックグラウンド復帰させたときの日付ロールオーバー検知用
+  const lastTodayKeyRef = useRef<string>('');
 
   useEffect(() => {
-    setIsMounted(true);
-    setCurrentDate(new Date());
+    const now = new Date();
+    lastTodayKeyRef.current = toDayKey(now);
 
-    let initialSchool = localStorage.getItem('selectedSchool');
     const hash = window.location.hash;
     if (hash.startsWith('#school=')) {
-      const fromHash = decodeURIComponent(hash.slice('#school='.length));
-      if (SCHOOL_MAPPING[fromHash]) {
-        initialSchool = fromHash;
-        localStorage.setItem('selectedSchool', fromHash);
+      try {
+        const fromHash = decodeURIComponent(hash.slice('#school='.length));
+        if (SCHOOL_MAPPING[fromHash]) {
+          safeSetStorage('selectedSchool', fromHash);
+        }
+      } catch {
+        // 不正なパーセントエンコードのハッシュは無視
       }
       window.history.replaceState(
         null,
@@ -80,30 +329,9 @@ export default function HomeClient({
         window.location.pathname + window.location.search
       );
     }
-    if (initialSchool && SCHOOL_MAPPING[initialSchool]) {
-      setSelectedSchool(initialSchool);
-    }
+
     // React state に反映されたので初期チラつき防止用の style タグは役目を終えて削除
-    const initStyle = document.getElementById('ks-init');
-    if (initStyle) {
-      initStyle.remove();
-    }
-
-    // PWA判定とOS判定
-    if (typeof window !== 'undefined') {
-      const navigatorWithStandalone = window.navigator as Navigator & { standalone?: boolean };
-      const isPwa =
-        window.matchMedia('(display-mode: standalone)').matches ||
-        navigatorWithStandalone.standalone === true;
-      setIsStandalone(isPwa);
-
-      const ua = window.navigator.userAgent.toLowerCase();
-      if (/iphone|ipad|ipod/.test(ua)) {
-        setDeviceOS('ios');
-      } else if (/android/.test(ua)) {
-        setDeviceOS('android');
-      }
-    }
+    document.getElementById('ks-init')?.remove();
 
     // Service Worker 登録（オフライン時もアプリシェルを表示できるようにする）
     if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
@@ -111,157 +339,224 @@ export default function HomeClient({
         // 登録失敗してもアプリ動作には影響しない
       });
     }
+
+    // 翌朝PWAをフォアグラウンド復帰させたときに「今日」を自動追従させる
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      const freshNow = new Date();
+      const freshKey = toDayKey(freshNow);
+      const prevTodayKey = lastTodayKeyRef.current;
+      if (freshKey === prevTodayKey) return;
+
+      lastTodayKeyRef.current = freshKey;
+      // 新しい日になったら最新データ再検証を許可
+      fetchedMonthsRef.current.clear();
+
+      // ユーザーが「前回の今日」を見ていた場合のみ、新しい今日へ自動更新する
+      setCurrentDate((prev) => (toDayKey(prev) === prevTodayKey ? freshNow : prev));
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, []);
 
   useEffect(() => {
-    if (selectedSchool) {
-      localStorage.setItem('selectedSchool', selectedSchool);
+    if (userSelectedSchool) {
+      safeSetStorage('selectedSchool', userSelectedSchool);
     }
-  }, [selectedSchool]);
+  }, [userSelectedSchool]);
 
-  // 動的Fetch処理 (年月が変わるたびに実行)
+  const currentYear = currentDate.getFullYear();
+  const currentMonth = currentDate.getMonth() + 1;
+  const currentCacheKey = `${currentYear}_${currentMonth}`;
+  const bootstrapMonthMenus =
+    currentCacheKey === bootstrap.cacheKey ? bootstrap.cachedMenus : null;
+  const effectiveMonthMenus = menusCache[currentCacheKey] ?? bootstrapMonthMenus;
+  const isLoadingCurrentMonth =
+    Boolean(selectedSchool) && effectiveMonthMenus === null && !failedMonths[currentCacheKey];
+
+  // 動的Fetch処理 (学校選択済み かつ 年月が変わるたびに実行)
   useEffect(() => {
-    const y = currentDate.getFullYear();
-    const m = currentDate.getMonth() + 1;
-    const cacheKey = `${y}_${m}`;
+    if (!selectedSchool) return;
 
-    // 既に取得済みの月ならスキップ
-    if (menusCache[cacheKey]) {
-      setLoading(false);
-      return;
-    }
+    const cacheKey = `${currentYear}_${currentMonth}`;
+
+    // このセッション内で既にネットワーク確認済みならスキップ
+    if (fetchedMonthsRef.current.has(cacheKey)) return;
+
+    const controller = new AbortController();
+    let cancelled = false;
 
     async function loadMonthData() {
       // 1. 【爆速表示】まずは LocalStorage にキャッシュがあれば即座に画面に出す（待ち時間ゼロ）
-      const localSWRKey = `swr_menu_${cacheKey}`;
-      const cachedString = localStorage.getItem(localSWRKey);
+      const localSWRKey = `${SWR_PREFIX}${cacheKey}`;
+      const cachedString = safeGetStorage(localSWRKey);
+      let hasValidCache = false;
+
       if (cachedString) {
         try {
           const parsed = JSON.parse(cachedString);
-          if (parsed && Array.isArray(parsed)) {
-            setMenusCache((prev) => ({ ...prev, [cacheKey]: parsed }));
+          if (Array.isArray(parsed)) {
+            hasValidCache = true;
+            setMenusCache((prev) => (prev[cacheKey] ? prev : { ...prev, [cacheKey]: parsed }));
           }
-        } catch (e) {
-          console.error('Cache parse error', e);
+        } catch {
+          // 破損キャッシュは無視してネットワークから再取得
         }
-        // ★ SWRの要：キャッシュがあれば、裏側での通信を待たずに即座にローディングを解除して画面を見せる！
-        setLoading(false);
-      } else {
-        // キャッシュがない場合のみローディングUIを出す
-        setLoading(true);
       }
 
-      // 2. 【裏側更新】裏で最新のデータを必ず取りに行く（ファイルが差し替えられていれば検知可能）
+      // 前回通信失敗した月を再訪した際はリトライ中として失敗フラグを解除
+      setFailedMonths((prev) => (prev[cacheKey] ? { ...prev, [cacheKey]: false } : prev));
+
+      // 2. 【裏側更新】裏で最新のデータを必ず取りに行く（変更がなければ 304 で軽量）
       try {
-        const baseUrl = process.env.NEXT_PUBLIC_MENU_BASE_URL || '/data';
+        const baseUrl = (process.env.NEXT_PUBLIC_MENU_BASE_URL || '/data').replace(/\/$/, '');
+        const dataUrl = `${baseUrl}/${cacheKey}.json`;
 
-        let dataUrl = `${baseUrl}/${cacheKey}.json`;
-        if (baseUrl.includes('firebasestorage.googleapis.com')) {
-          dataUrl = `${baseUrl}${cacheKey}.json?alt=media`;
-        }
+        const res = await fetch(dataUrl, {
+          cache: 'no-cache',
+          signal: controller.signal,
+        });
 
-        // no-cache: 毎回サーバーに確認するが、変更がなければ 304 で済む（no-store だと毎回フル取得）
-        const res = await fetch(dataUrl, { cache: 'no-cache' });
+        if (cancelled) return;
 
         if (!res.ok) {
-          // デプロイ中の一時的な 404 などで手元のキャッシュを消さない。
-          // キャッシュが無いときだけ「データなし」として空配列を入れる。
-          if (!cachedString) {
-            setMenusCache((prev) => ({ ...prev, [cacheKey]: [] }));
+          // 404（未公開月）はセッション内再試行を抑止。ただし手元キャッシュは消さない。
+          if (res.status === 404) {
+            fetchedMonthsRef.current.add(cacheKey);
+            if (!hasValidCache) {
+              setMenusCache((prev) => ({ ...prev, [cacheKey]: [] }));
+            }
+          } else if (!hasValidCache) {
+            setFailedMonths((prev) => ({ ...prev, [cacheKey]: true }));
           }
           return;
         }
 
-        const data = await res.json();
-        const apiMenus = data.menus || [];
+        const data = (await res.json()) as { menus?: DailyMenu[] };
+        if (cancelled) return;
 
-        // 3. 取得した最新データでメモリとLocalStorageの両方を上書きする
-        setMenusCache((prev) => ({ ...prev, [cacheKey]: apiMenus }));
-        localStorage.setItem(localSWRKey, JSON.stringify(apiMenus));
+        const apiMenus = Array.isArray(data.menus) ? data.menus : [];
+        const serialized = JSON.stringify(apiMenus);
+        fetchedMonthsRef.current.add(cacheKey);
+
+        // 3. キャッシュ内容と完全に同一なら不要な再レンダリング＆ストレージ書き込みをスキップ
+        if (!hasValidCache || serialized !== cachedString) {
+          setMenusCache((prev) => ({ ...prev, [cacheKey]: apiMenus }));
+          safeSetStorage(localSWRKey, serialized);
+        }
       } catch (err) {
+        if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) {
+          return;
+        }
         console.error(`Failed to load menu data for ${cacheKey}:`, err);
-        if (!cachedString) setMenusCache((prev) => ({ ...prev, [cacheKey]: [] }));
-      } finally {
-        setLoading(false);
+        // 通信エラー時は fetchedMonthsRef に登録せず、再訪問時に再取得できるようにしつつローディングを解除
+        if (!hasValidCache) {
+          setFailedMonths((prev) => ({ ...prev, [cacheKey]: true }));
+        }
       }
     }
 
     loadMonthData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentDate.getFullYear(), currentDate.getMonth()]);
 
-  const currentMonthMenusData = useMemo(() => {
-    const y = currentDate.getFullYear();
-    const m = currentDate.getMonth() + 1;
-    return menusCache[`${y}_${m}`] || [];
-  }, [menusCache, currentDate]);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [selectedSchool, currentYear, currentMonth]);
+
+  const currentMonthMenusData = effectiveMonthMenus ?? EMPTY_MENUS;
+
+  const currentDay = currentDate.getDate();
 
   const displayMenu = useMemo(() => {
     if (!selectedSchool) return undefined;
-    const facility = SCHOOL_MAPPING[selectedSchool].facility;
-    const y = currentDate.getFullYear();
-    const m = currentDate.getMonth() + 1;
-    const d = currentDate.getDate();
+    const facility = SCHOOL_MAPPING[selectedSchool]?.facility;
+    if (!facility) return undefined;
     return currentMonthMenusData.find(
       (menu) =>
         menu.facility_name === facility &&
-        menu.year === y &&
-        menu.month === m &&
-        menu.date === d
+        menu.year === currentYear &&
+        menu.month === currentMonth &&
+        menu.date === currentDay
     );
-  }, [currentMonthMenusData, selectedSchool, currentDate]);
+  }, [currentMonthMenusData, selectedSchool, currentYear, currentMonth, currentDay]);
 
   const currentMonthMenus = useMemo(() => {
     if (!selectedSchool) return [];
-    const facility = SCHOOL_MAPPING[selectedSchool].facility;
-    const y = currentDate.getFullYear();
-    const m = currentDate.getMonth() + 1;
+    const facility = SCHOOL_MAPPING[selectedSchool]?.facility;
+    if (!facility) return [];
     return currentMonthMenusData
-      .filter((menu) => menu.facility_name === facility && menu.year === y && menu.month === m)
+      .filter(
+        (menu) =>
+          menu.facility_name === facility &&
+          menu.year === currentYear &&
+          menu.month === currentMonth
+      )
       .sort((a, b) => a.date - b.date);
-  }, [currentMonthMenusData, selectedSchool, currentDate]);
+  }, [currentMonthMenusData, selectedSchool, currentYear, currentMonth]);
 
-  const transitionUpdate = (updateFn: () => void) => {
-    const transitionDocument = document as Document & {
-      startViewTransition?: (callback: () => void) => void;
-    };
-    if (typeof transitionDocument.startViewTransition === 'function') {
-      transitionDocument.startViewTransition(updateFn);
-    } else {
-      updateFn();
-    }
-  };
-
-  // スクロールリセットとビュー変更
-  const changeView = (mode: 'today' | 'calendar') => {
-    transitionUpdate(() => {
+  const changeView = useCallback((mode: 'today' | 'calendar') => {
+    runViewTransition(() => {
       setViewMode(mode);
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      if (mode === 'today') {
+        window.scrollTo(0, 0);
+      }
     });
-  };
+  }, []);
 
-  const shiftDate = (days: number) => {
-    transitionUpdate(() => {
-      const d = new Date(currentDate);
-      d.setDate(d.getDate() + days);
-      setCurrentDate(d);
-    });
-  };
+  const shiftDate = useCallback((days: number) => {
+    runViewTransition(
+      () => {
+        setCurrentDate((prev) => {
+          const d = new Date(prev);
+          d.setDate(d.getDate() + days);
+          return d;
+        });
+      },
+      days > 0 ? 'forward' : 'backward'
+    );
+  }, []);
 
-  const shiftMonth = (months: number) => {
-    transitionUpdate(() => {
-      const d = new Date(currentDate);
-      d.setMonth(d.getMonth() + months);
-      setCurrentDate(d);
-    });
-  };
+  // 月末日（31日等）のロールオーバーを防ぎ、当月に戻る場合のみ今日の日付へ戻す
+  const shiftMonth = useCallback((months: number) => {
+    runViewTransition(
+      () => {
+        setCurrentDate((prev) => {
+          const normalized = new Date(prev.getFullYear(), prev.getMonth() + months, 1);
+          const today = new Date();
+          if (
+            normalized.getFullYear() === today.getFullYear() &&
+            normalized.getMonth() === today.getMonth()
+          ) {
+            return new Date(today.getFullYear(), today.getMonth(), today.getDate());
+          }
+          return normalized;
+        });
+      },
+      months > 0 ? 'forward' : 'backward'
+    );
+  }, []);
 
-  const handleSelectSchoolAndScroll = (name: string) => {
-    transitionUpdate(() => {
-      setSelectedSchool(name);
-      window.scrollTo({ top: 0, behavior: 'instant' });
+  const handleSelectDateFromList = useCallback((date: number) => {
+    runViewTransition(() => {
+      setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth(), date));
+      setViewMode('today');
+      window.scrollTo(0, 0);
     });
-  };
+  }, []);
+
+  const handleSelectSchoolAndScroll = useCallback((name: string) => {
+    runViewTransition(() => {
+      setUserSelectedSchool(name);
+      window.scrollTo(0, 0);
+    });
+  }, []);
+
+  const closeSettings = useCallback(() => setIsSettingOpen(false), []);
+  const closeInstall = useCallback(() => setIsInstallModalOpen(false), []);
 
   return (
     <div className="min-h-screen bg-[#FFFDF9] font-sans text-stone-800 pb-10 selection:bg-orange-200">
@@ -280,6 +575,7 @@ export default function HomeClient({
           <div className="flex items-center gap-2">
             {!isStandalone && (
               <button
+                type="button"
                 onClick={() => setIsInstallModalOpen(true)}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-full transition-all bg-stone-100 text-stone-600 border border-stone-200 active:scale-95"
               >
@@ -288,6 +584,7 @@ export default function HomeClient({
               </button>
             )}
             <button
+              type="button"
               onClick={() => setIsSettingOpen(true)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all ${
                 selectedSchool
@@ -307,16 +604,17 @@ export default function HomeClient({
       <main className="max-w-md mx-auto p-3 sm:p-4 space-y-4">
         {/* 学校未選択時のプロンプト（従来の洗練されたファーストビューカード） */}
         {!selectedSchool && (
-          <div
-            className="initial-guide-only bg-white rounded-3xl p-8 text-center shadow-sm border border-orange-100 space-y-4"
-          >
+          <div className="initial-guide-only bg-white rounded-3xl p-8 text-center shadow-sm border border-orange-100 space-y-4">
             <div className="w-28 h-28 rounded-2xl overflow-hidden shadow-sm border border-orange-100 mx-auto bg-orange-50">
-              <Image
-                src="/search-thumbnail.jpg"
+              {/* 静的export(images.unoptimized)環境でnext/imageの不要なpreloadとランタイムを省き、軽量WebPを直接配信 */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/search-thumbnail-sm.webp"
                 alt="浦安市の給食献立 こんだてボード（小学校・中学校の給食メニュー）"
-                width={800}
-                height={800}
-                priority
+                width={112}
+                height={112}
+                fetchPriority="high"
+                decoding="async"
                 className="w-full h-full object-cover"
               />
             </div>
@@ -327,6 +625,7 @@ export default function HomeClient({
               </p>
             </div>
             <button
+              type="button"
               onClick={() => setIsSettingOpen(true)}
               className="w-full bg-orange-500 text-white py-3 rounded-2xl font-bold shadow-lg shadow-orange-500/20 active:scale-[0.98] transition"
             >
@@ -336,8 +635,9 @@ export default function HomeClient({
         )}
 
         {/* タブ */}
-        <div className="flex bg-stone-100 p-1 rounded-2xl shadow-inner-sm">
+        <div className="flex bg-stone-100 p-1 rounded-2xl shadow-inner">
           <button
+            type="button"
             onClick={() => changeView('today')}
             className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${
               viewMode === 'today' ? 'bg-white text-orange-600 shadow-sm' : 'text-stone-600'
@@ -346,6 +646,7 @@ export default function HomeClient({
             今日
           </button>
           <button
+            type="button"
             onClick={() => changeView('calendar')}
             className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${
               viewMode === 'calendar' ? 'bg-white text-orange-600 shadow-sm' : 'text-stone-600'
@@ -361,7 +662,7 @@ export default function HomeClient({
             isMounted={isMounted}
             displayMenu={displayMenu}
             selectedSchool={selectedSchool}
-            loading={loading}
+            loading={isLoadingCurrentMonth}
             onPrevDay={() => shiftDate(-1)}
             onNextDay={() => shiftDate(1)}
           />
@@ -370,15 +671,10 @@ export default function HomeClient({
             currentDate={currentDate}
             menus={currentMonthMenus}
             selectedSchool={selectedSchool}
-            loading={loading}
+            loading={isLoadingCurrentMonth}
             onPrevMonth={() => shiftMonth(-1)}
             onNextMonth={() => shiftMonth(1)}
-            onSelectDate={(date) => {
-              const d = new Date(currentDate);
-              d.setDate(date);
-              setCurrentDate(d);
-              changeView('today');
-            }}
+            onSelectDate={handleSelectDateFromList}
           />
         )}
 
@@ -410,6 +706,7 @@ export default function HomeClient({
               <div className="flex bg-stone-100 p-1 rounded-2xl gap-1">
                 {facilitySamples.map((sample, idx) => (
                   <button
+                    type="button"
                     key={sample.facilityName}
                     onClick={() => setPreviewFacilityIdx(idx)}
                     className={`flex-1 py-2 px-1 rounded-xl text-xs font-bold transition-all text-center ${
@@ -442,149 +739,7 @@ export default function HomeClient({
                       </span>
                     </div>
 
-                    {/* お箸アラート */}
-                    {menu.needs_chopsticks ? (
-                      <div className="bg-orange-500 text-white rounded-2xl py-[9px] px-4 flex items-center justify-center gap-3 shadow-md shadow-orange-500/20 ring-1 ring-white/20">
-                        <span className="text-xl">🥢</span>
-                        <span className="font-bold text-sm sm:text-base tracking-wide">
-                          今日はおはしを持っていこう！
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="bg-stone-100 text-stone-600 rounded-2xl py-[9px] px-4 flex items-center justify-center gap-3 border border-stone-200/50">
-                        <span className="text-xl">🥄</span>
-                        <span className="text-sm sm:text-base font-bold tracking-wide">
-                          今日はおはしいらないよ（スプーン等）
-                        </span>
-                      </div>
-                    )}
-
-                    {/* メニューリスト */}
-                    <div className="bg-[#FFFDF9] rounded-3xl border border-stone-100 overflow-hidden">
-                      <div className="px-4 py-2.5 border-b border-stone-100 bg-stone-50/60 flex items-center justify-between">
-                        <span className="text-[11px] font-bold text-stone-500 tracking-widest">
-                          きょうのこんだて
-                        </span>
-                        <span className="text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full">
-                          ★は主菜・メイン
-                        </span>
-                      </div>
-                      <ul className="divide-y divide-stone-100/80">
-                        {sortMenuItems(menu.menu_items).map((item, i) => {
-                          const { isMain, emoji, name } = parseMenuItem(item);
-                          return (
-                            <li
-                              key={i}
-                              className={`px-4 py-2.5 flex items-center gap-3.5 relative ${
-                                isMain ? 'bg-gradient-to-r from-orange-50/80 to-white' : 'bg-white'
-                              }`}
-                            >
-                              {isMain && (
-                                <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-400 to-amber-300" />
-                              )}
-                              <div
-                                className={`w-9 h-9 rounded-2xl flex items-center justify-center text-lg shrink-0 shadow-sm ${
-                                  isMain
-                                    ? 'bg-white ring-2 ring-orange-200 shadow-orange-100'
-                                    : 'bg-stone-50 border border-stone-100'
-                                }`}
-                              >
-                                {emoji}
-                              </div>
-                              <span
-                                className={`leading-snug text-sm sm:text-base ${
-                                  isMain
-                                    ? 'text-stone-900 font-bold tracking-tight'
-                                    : 'text-stone-700 font-medium'
-                                }`}
-                              >
-                                {name}
-                              </span>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-
-                    {/* 栄養グリッド */}
-                    <div className="bg-[#FFFDF9] rounded-2xl p-3 border border-stone-100 flex items-center justify-between gap-1">
-                      {[
-                        {
-                          label: 'エネルギー',
-                          val: menu.nutrition.energy_kcal,
-                          unit: 'kcal',
-                          color: 'text-orange-500',
-                        },
-                        {
-                          label: '塩分',
-                          val: menu.nutrition.salt_g,
-                          unit: 'g',
-                          color: 'text-stone-700',
-                        },
-                        {
-                          label: 'タンパク質',
-                          val: menu.nutrition.protein_g,
-                          unit: 'g',
-                          color: 'text-stone-700',
-                        },
-                        {
-                          label: '脂質',
-                          val: menu.nutrition.fat_g,
-                          unit: 'g',
-                          color: 'text-stone-700',
-                        },
-                      ].map((n, i) => (
-                        <div key={i} className="flex flex-col items-center flex-1">
-                          <span className="text-[11px] font-medium text-stone-500 whitespace-nowrap">
-                            {n.label}
-                          </span>
-                          <span className={`font-en text-sm sm:text-base font-medium ${n.color}`}>
-                            {n.val} <small className="text-[11px] font-normal">{n.unit}</small>
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* 三色食品群 */}
-                    <div className="bg-[#FFFDF9] rounded-2xl p-4 border border-stone-100 space-y-2.5">
-                      <div className="flex items-center gap-2 border-b border-stone-100 pb-1.5">
-                        <div className="bg-orange-100 p-1 rounded-md text-orange-600">
-                          <UtensilsCrossed size={11} />
-                        </div>
-                        <span className="text-xs font-bold text-stone-700 tracking-widest">
-                          三色食品群（使用食材）
-                        </span>
-                      </div>
-                      <div className="space-y-2">
-                        {[
-                          {
-                            color: 'bg-rose-400',
-                            label: '赤（血や肉や骨をつくる）',
-                            items: menu.ingredients.body_building,
-                          },
-                          {
-                            color: 'bg-amber-400',
-                            label: '黄（熱や力のもとになる）',
-                            items: menu.ingredients.energy_source,
-                          },
-                          {
-                            color: 'bg-emerald-400',
-                            label: '緑（体の調子を整える）',
-                            items: menu.ingredients.body_regulating,
-                          },
-                        ].map((g, i) => (
-                          <div key={i}>
-                            <div className="flex items-center gap-2 mb-0.5">
-                              <div className={`w-2 h-2 rounded-full ${g.color}`} />
-                              <span className="text-[11px] font-bold text-stone-600">{g.label}</span>
-                            </div>
-                            <p className="text-[11px] font-medium text-stone-500 leading-relaxed pl-4">
-                              {g.items.join('、')}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                    <MenuDetailCard menu={menu} variant="preview" />
 
                     <Link
                       href={`/facility/${sample.facilityId}/`}
@@ -632,6 +787,7 @@ export default function HomeClient({
                   </p>
                   {SCHOOL_CATEGORIES.juniorHigh.schools.map((s) => (
                     <button
+                      type="button"
                       key={s.name}
                       onClick={() => handleSelectSchoolAndScroll(s.name)}
                       className="w-full py-2.5 px-3.5 rounded-xl bg-white border border-orange-200 text-xs font-bold text-orange-600 hover:bg-orange-500 hover:text-white transition shadow-sm flex items-center justify-between"
@@ -643,22 +799,7 @@ export default function HomeClient({
                 </div>
 
                 {/* 小学校 第一調理場・第二調理場 */}
-                {[
-                  {
-                    facilityId: '1',
-                    title: '第一調理場（小学校8校）',
-                    schools: SCHOOL_CATEGORIES.primary.schools.filter((s) =>
-                      s.facility.includes('第一調理場')
-                    ),
-                  },
-                  {
-                    facilityId: '2',
-                    title: '第二調理場（小学校9校）',
-                    schools: SCHOOL_CATEGORIES.primary.schools.filter((s) =>
-                      s.facility.includes('第二調理場')
-                    ),
-                  },
-                ].map((group) => (
+                {PRIMARY_FACILITY_GROUPS.map((group) => (
                   <div
                     key={group.title}
                     className="p-3.5 rounded-2xl bg-stone-50/70 border border-stone-100 space-y-2.5"
@@ -678,6 +819,7 @@ export default function HomeClient({
                     <div className="grid grid-cols-2 gap-1.5">
                       {group.schools.map((s) => (
                         <button
+                          type="button"
                           key={s.name}
                           onClick={() => handleSelectSchoolAndScroll(s.name)}
                           className="py-2 px-3 rounded-xl bg-white border border-stone-200/80 text-xs font-bold text-stone-700 hover:border-orange-300 hover:text-orange-600 active:scale-95 transition text-left truncate"
@@ -700,20 +842,7 @@ export default function HomeClient({
                 こんだてボードの3つの特徴
               </h2>
               <div className="grid gap-2.5">
-                {[
-                  {
-                    title: 'PDFを開かずに1秒で今日の給食がわかる',
-                    desc: '毎月公開される献立予定表PDFを探して拡大する必要はありません。選んだ学校の献立がすぐに開きます。',
-                  },
-                  {
-                    title: 'お箸が必要な日を大きくお知らせ',
-                    desc: '献立表のお箸マークを自動で判定し、「今日はおはしを持っていこう！」と分かりやすく表示します。',
-                  },
-                  {
-                    title: '栄養価と三色食品群で夕飯づくりの参考に',
-                    desc: 'カロリー・塩分・タンパク質・脂質と、赤・黄・緑の食材がわかるため、夕食の献立決めにも役立ちます。',
-                  },
-                ].map((feat) => (
+                {FEATURE_ITEMS.map((feat) => (
                   <div
                     key={feat.title}
                     className="flex items-start gap-2.5 p-3 rounded-2xl bg-stone-50/60 border border-stone-100"
@@ -822,14 +951,14 @@ export default function HomeClient({
 
       <SettingsDialog
         isOpen={isSettingOpen}
-        onClose={() => setIsSettingOpen(false)}
+        onClose={closeSettings}
         selectedSchool={selectedSchool}
-        onSelectSchool={setSelectedSchool}
+        onSelectSchool={setUserSelectedSchool}
       />
 
       <InstallDialog
         isOpen={isInstallModalOpen}
-        onClose={() => setIsInstallModalOpen(false)}
+        onClose={closeInstall}
         deviceOS={deviceOS}
       />
     </div>
