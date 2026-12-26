@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 import concurrent.futures
 import logging
+import statistics
 
 # ターミナルの文字化け対策
 if sys.stdout.encoding != 'utf-8':
@@ -35,6 +36,7 @@ from google.genai import types
 
 RENDER_ZOOM = 300 / 72  # 300 DPI相当
 API_TIMEOUT_SECONDS = 600
+DOW_CHARS = set("月火水木金土日")
 
 
 # 出力データのスキーマ定義 (Pydantic)
@@ -139,23 +141,136 @@ def get_all_pdfs() -> list[Path]:
     return sorted(downloads_dir.glob("**/*.pdf"))
 
 
-def _detect_chopsticks_from_rendered(words, pix: fitz.Pixmap, pdf_name: str) -> dict[int, bool]:
-    """レンダリング済みの1ページ目 Pixmap とテキスト座標からお箸フラグを抽出する"""
-    logger.info(f"[{pdf_name}] OpenCVによる箸フラグ(〇)の画像解析を開始...")
+def _merge_vertical_strips(
+    bboxes: list[tuple[float, float, float, float]],
+) -> list[tuple[float, float, float, float]]:
+    """PDF出力時に上下2枚以上に密着分割された同一アイコン画像を1つのバウンディングボックスへ統合する。"""
+    if not bboxes:
+        return []
+    sorted_boxes = sorted(bboxes, key=lambda b: (b[1], b[0]))
+    merged: list[list[float]] = []
+    for x0, y0, x1, y1 in sorted_boxes:
+        bw = x1 - x0
+        bh = y1 - y0
+        placed = False
+        for m in merged:
+            mw = m[2] - m[0]
+            mh = m[3] - m[1]
+            # すでにほぼ正方形以上に完成しているアイコンは下側の別アイコン（お魚等）と結合しない
+            if mh > 0 and (mw / mh) <= 1.45:
+                continue
+            overlap_x = min(m[2], x1) - max(m[0], x0)
+            min_w = min(mw, bw)
+            # 同じ幅の横長ストリップ同士が隙間 0.6pt 以内で密着している場合のみ統合
+            if (
+                min_w > 0
+                and bh > 0
+                and (bw / bh) > 1.45
+                and (overlap_x / min_w) >= 0.7
+                and abs(mw - bw) <= 2.0
+                and -1.0 <= (y0 - m[3]) <= 0.6
+            ):
+                m[0] = min(m[0], x0)
+                m[1] = min(m[1], y0)
+                m[2] = max(m[2], x1)
+                m[3] = max(m[3], y1)
+                placed = True
+                break
+        if not placed:
+            merged.append([x0, y0, x1, y1])
+    return [(m[0], m[1], m[2], m[3]) for m in merged]
+
+
+def _detect_chopsticks_from_rendered(
+    words,
+    pix: fitz.Pixmap,
+    pdf_name: str,
+    image_infos: list[dict] | None = None,
+) -> dict[int, bool]:
+    """レンダリング済みの1ページ目 Pixmap・テキスト座標・埋め込み画像情報からお箸フラグを抽出する"""
+    logger.info(f"[{pdf_name}] OpenCV・レイアウトによる箸フラグ解析を開始...")
 
     # 1. カレンダー列のヘッダー「日」を探す (Dynamic Anchor)
     anchor_x = None
+    header_y1 = None
     for w in words:
         x0, y0, x1, y1, text = w[:5]
         if 40 < y0 < 150 and x0 < 200 and text.strip() == "日":
             anchor_x = (x0 + x1) / 2
+            header_y1 = y1
             break
 
-    if anchor_x is None:
-        logger.warning(f"[{pdf_name}] ヘッダー『日』が見つからなかったため、OpenCV解析をスキップします。")
+    if anchor_x is None or header_y1 is None:
+        logger.warning(f"[{pdf_name}] ヘッダー『日』が見つからなかったため、画像解析をスキップします。")
         return {}
 
-    # 2. 画像から真円度と半径の高い 〇 を抽出
+    # 2. 「曜」列の曜日文字のY座標を集め、正規の日付行の検証に使用する
+    dow_ys: list[float] = []
+    for w in words:
+        x0, y0, x1, y1, text = w[:5]
+        t = text.strip()
+        cx = (x0 + x1) / 2
+        if len(t) == 1 and t in DOW_CHARS and y0 > header_y1 and (anchor_x + 5) < cx < (anchor_x + 45):
+            dow_ys.append((y0 + y1) / 2)
+
+    # 3. 日付候補の抽出（同一日付の幽霊テキスト重複は曜日文字のY一致度で排除）
+    candidates_by_day: dict[int, list[tuple[float, float, float, float]]] = {}
+    for w in words:
+        x0, y0, x1, y1, text = w[:5]
+        stripped = text.strip()
+        if not (stripped.isdigit() and 1 <= int(stripped) <= 31):
+            continue
+        text_center_x = (x0 + x1) / 2
+        if y0 <= header_y1 or abs(text_center_x - anchor_x) >= 25:
+            continue
+        candidates_by_day.setdefault(int(stripped), []).append((x0, y0, x1, y1))
+
+    if not candidates_by_day:
+        logger.warning(f"[{pdf_name}] 日付セルが見つからなかったため、画像解析をスキップします。")
+        return {}
+
+    selected_rows: list[tuple[int, float, float, float, float]] = []
+    for day, boxes in candidates_by_day.items():
+        if len(boxes) == 1:
+            best = boxes[0]
+        elif dow_ys:
+            best = min(
+                boxes,
+                key=lambda b: (
+                    min(abs(((b[1] + b[3]) / 2) - dy) for dy in dow_ys),
+                    abs(((b[0] + b[2]) / 2) - anchor_x),
+                ),
+            )
+        else:
+            best = min(boxes, key=lambda b: abs(((b[0] + b[2]) / 2) - anchor_x))
+        # 表外（曜日行から大きく外れた位置）の孤立数字は除外
+        if dow_ys:
+            cy = (best[1] + best[3]) / 2
+            if min(abs(cy - dy) for dy in dow_ys) > 20:
+                continue
+        selected_rows.append((day, best[0], best[1], best[2], best[3]))
+
+    if not selected_rows:
+        return {}
+
+    # 各日付行の縦バンド [row_top, row_bottom] を隣接行の中点から算出
+    selected_rows.sort(key=lambda r: r[2])
+    cys = [(r[2] + r[4]) / 2 for r in selected_rows]
+    if len(cys) >= 2:
+        gaps = [cys[i + 1] - cys[i] for i in range(len(cys) - 1) if (cys[i + 1] - cys[i]) > 10]
+        half_row = (statistics.median(gaps) / 2) if gaps else 20.0
+    else:
+        half_row = 20.0
+
+    row_bands: list[tuple[int, float, float, float, float]] = []
+    for i, (day, x0, y0, x1, y1) in enumerate(selected_rows):
+        cx = (x0 + x1) / 2
+        cy = cys[i]
+        row_top = max(header_y1, cy - half_row) if i == 0 else (cys[i - 1] + cy) / 2
+        row_bottom = (cy + half_row) if i == len(selected_rows) - 1 else (cy + cys[i + 1]) / 2
+        row_bands.append((day, cx, cy, row_top, row_bottom))
+
+    # 4. 手法A: 真円度と半径の高い 〇 を抽出（中学校用・旧小学校用）
     img_data = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
     img_gray = cv2.cvtColor(img_data, cv2.COLOR_RGB2GRAY) if pix.n == 3 else cv2.cvtColor(img_data, cv2.COLOR_RGBA2GRAY)
 
@@ -173,52 +288,63 @@ def _detect_chopsticks_from_rendered(words, pix: fitz.Pixmap, pdf_name: str) -> 
                 if 0.5 < circularity < 1.2 and abs(cx - anchor_x_300dpi) < 100:
                     circles.append((int(cx), int(cy), int(radius)))
 
-    # 3. 日付と〇図形のマッチング
+    # 5. 手法B: 小学校用「左余白のお箸アイコン」の埋め込み画像解析（お魚アイコンとの厳密区別）
+    chopstick_icon_cys: list[float] = []
+    if image_infos:
+        table_top = row_bands[0][3] - 5.0
+        table_bottom = row_bands[-1][4] + 5.0
+        left_raw_bboxes: list[tuple[float, float, float, float]] = []
+        for im in image_infos:
+            bx0, by0, bx1, by1 = im["bbox"]
+            bcy = (by0 + by1) / 2
+            if bx1 < anchor_x + 5.0 and table_top <= bcy <= table_bottom:
+                left_raw_bboxes.append((bx0, by0, bx1, by1))
+
+        for bx0, by0, bx1, by1 in _merge_vertical_strips(left_raw_bboxes):
+            bw = bx1 - bx0
+            bh = by1 - by0
+            if bh <= 0:
+                continue
+            aspect = bw / bh
+            # お箸アイコンはほぼ正方形（aspect ≈ 1.0, 高さ >= 14pt）、お魚アイコンは横長（aspect ≈ 1.7, 高さ 11〜13pt）
+            if 0.70 <= aspect <= 1.35 and bh >= 14.0:
+                chopstick_icon_cys.append((by0 + by1) / 2)
+
+    # 6. 各日付行と〇図形／お箸アイコンのマッチング
     date_needs_chopsticks: dict[int, bool] = {}
-    for w in words:
-        x0, y0, x1, y1, text = w[:5]
-        text_center_x = (x0 + x1) / 2
-        stripped = text.strip()
-        if stripped.isdigit() and 1 <= int(stripped) <= 31:
-            if abs(text_center_x - anchor_x) < 30:
-                day = int(stripped)
-                text_center_y_300dpi = ((y0 + y1) / 2) * RENDER_ZOOM
-                text_center_x_300dpi = text_center_x * RENDER_ZOOM
+    for day, cx, cy, row_top, row_bottom in row_bands:
+        text_center_x_300dpi = cx * RENDER_ZOOM
+        text_center_y_300dpi = cy * RENDER_ZOOM
 
-                # 手法A: 従来の〇印とのマッチング (中学校用)
-                has_circle = any(
-                    np.hypot(cx - text_center_x_300dpi, cy - text_center_y_300dpi) < 60
-                    for cx, cy, _ in circles
-                )
+        has_circle = any(
+            np.hypot(ccx - text_center_x_300dpi, ccy - text_center_y_300dpi) < 60
+            for ccx, ccy, _ in circles
+        )
+        has_icon = any(row_top <= icy <= row_bottom for icy in chopstick_icon_cys)
+        date_needs_chopsticks[day] = has_circle or has_icon
 
-                # 手法B: 2026年4月以降の小学校用「左側のアイコン」のピクセル密度検知
-                has_icon = False
-                icon_region_left = int(anchor_x_300dpi - 120)
-                icon_region_right = int(anchor_x_300dpi - 30)
-                icon_region_top = int(y0 * RENDER_ZOOM - 10)
-                icon_region_bottom = int(y1 * RENDER_ZOOM + 10)
+    # 未知フォーマット等で1日もお箸マークが検出できなかった場合は誤上書きを避けるためスキップ
+    if date_needs_chopsticks and not any(date_needs_chopsticks.values()):
+        logger.warning(f"[{pdf_name}] 箸マークが1件も検出できなかったため、上書きをスキップしAI判定を使用します。")
+        return {}
 
-                if icon_region_left > 0 and icon_region_top > 0 and icon_region_bottom < thresh.shape[0]:
-                    density = cv2.countNonZero(thresh[icon_region_top:icon_region_bottom, icon_region_left:icon_region_right])
-                    # 罫線のノイズ（通常約400px前後）を大幅に超える黒ピクセルがあればアイコン有りと判定
-                    if density > 800:
-                        has_icon = True
-
-                date_needs_chopsticks[day] = has_circle or has_icon
-
-    logger.info(f"[{pdf_name}] 画像解析完了: {len(date_needs_chopsticks)}日分のお箸フラグを抽出しました。")
+    logger.info(
+        f"[{pdf_name}] 画像解析完了: {len(date_needs_chopsticks)}日分のお箸フラグを抽出しました "
+        f"(true={sum(date_needs_chopsticks.values())}日 / false={sum(not v for v in date_needs_chopsticks.values())}日)。"
+    )
     return date_needs_chopsticks
 
 
 def detect_chopsticks_mapping(pdf_path: Path) -> dict[int, bool]:
-    """OpenCVとPyMuPDFを使用して、物理的なレイアウトからお箸判定(丸の有無)を高精度に抽出する"""
+    """OpenCVとPyMuPDFを使用して、物理的なレイアウトからお箸判定(〇/箸アイコンの有無)を高精度に抽出する"""
     with fitz.open(pdf_path) as doc:
         if len(doc) == 0:
             return {}
         page = doc.load_page(0)
         words = page.get_text("words")
+        image_infos = page.get_image_info(xrefs=True)
         pix = page.get_pixmap(matrix=fitz.Matrix(RENDER_ZOOM, RENDER_ZOOM), alpha=False)
-        return _detect_chopsticks_from_rendered(words, pix, pdf_path.name)
+        return _detect_chopsticks_from_rendered(words, pix, pdf_path.name, image_infos=image_infos)
 
 
 def _create_genai_client(project_id: str | None, location: str):
@@ -262,6 +388,7 @@ def transcribe_pdf(
             page_num = 0
             page = doc.load_page(page_num)
             words = page.get_text("words")
+            image_infos = page.get_image_info(xrefs=True)
 
             # 背景が透過してGemini側で真っ黒になるのを防ぐため、明示的に白背景を敷く
             page.wrap_contents()
@@ -269,8 +396,10 @@ def transcribe_pdf(
 
             pix = page.get_pixmap(matrix=fitz.Matrix(RENDER_ZOOM, RENDER_ZOOM), alpha=False)
 
-            # OpenCVによる箸フラグ判定（同じ300DPI Pixmapを再利用して二重レンダリングを回避）
-            cv_chopsticks_flags = _detect_chopsticks_from_rendered(words, pix, pdf_path.name)
+            # OpenCV・PDFレイアウトによる箸フラグ判定（同じ300DPI Pixmapを再利用して二重レンダリングを回避）
+            cv_chopsticks_flags = _detect_chopsticks_from_rendered(
+                words, pix, pdf_path.name, image_infos=image_infos
+            )
 
             # PNGバイト列をメモリ上で生成し、ディスク保存＋API送信に同時利用（再読み込み不要）
             image_bytes = pix.tobytes("png")
@@ -398,11 +527,17 @@ def main():
                 )
                 parsed_data = json.loads(json_result)
 
-                # 画像解析で箸判定フラグを上書き
+                # 画像解析で箸判定フラグを上書き（Geminiと判定が異なった日は確認用にログ出力）
                 for menu in parsed_data.get("daily_menus", []):
                     day = menu.get("date")
                     if day in cv_chopsticks_flags:
-                        menu["needs_chopsticks"] = cv_chopsticks_flags[day]
+                        ai_val = menu.get("needs_chopsticks")
+                        cv_val = cv_chopsticks_flags[day]
+                        if ai_val != cv_val:
+                            logger.info(
+                                f"[{pdf_path.name}] [箸フラグ上書き] {day}日: AI={ai_val} -> 画像解析={cv_val}"
+                            )
+                        menu["needs_chopsticks"] = cv_val
 
                 with open(output_path, "w", encoding="utf-8") as f:
                     json.dump(parsed_data, f, ensure_ascii=False, indent=2)
