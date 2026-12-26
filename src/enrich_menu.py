@@ -136,7 +136,7 @@ def enrich_json(client, model_name: str, source_json_str: str) -> str:
 
 def main():
     parser = argparse.ArgumentParser(description="生JSONをVertex AIでリッチ化（絵文字/主菜フラグ付与）します。")
-    parser.add_argument("--model", type=str, default="gemini-3.8-flash", help="Geminiモデル名")
+    parser.add_argument("--model", type=str, default="gemini-4-neon", help="Geminiモデル名")
     parser.add_argument("--project", type=str, default="argon-tuner-349921", help="GCPプロジェクトID")
     parser.add_argument("--location", type=str, default="global", help="リージョン")
     parser.add_argument("--year", type=int, help="処理対象の年")

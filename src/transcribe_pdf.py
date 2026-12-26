@@ -237,7 +237,7 @@ def _create_genai_client(project_id: str | None, location: str):
 
 def transcribe_pdf(
     pdf_path: Path,
-    model_name: str = "gemini-3.8-flash",
+    model_name: str = "gemini-4-neon",
     project_id: str | None = None,
     location: str = "global",
     client=None,
@@ -326,8 +326,8 @@ def transcribe_pdf(
 
 def main():
     parser = argparse.ArgumentParser(description="PDF献立表からGemini APIでデータを構造化抽出します。")
-    parser.add_argument("--model", type=str, default="gemini-3.8-flash",
-                        help="使用するGeminiのモデル名 (デフォルト: gemini-3.8-flash)")
+    parser.add_argument("--model", type=str, default="gemini-4-neon",
+                        help="使用するGeminiのモデル名 (デフォルト: gemini-4-neon)")
     parser.add_argument("--pdf", type=str,
                         help="特定のPDFファイルを指定する場合のパス (指定がない場合はdownloadsから全取得して未処理のものを実行)")
     parser.add_argument("--output-dir", type=str, default="raw_results",
