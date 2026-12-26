@@ -29,6 +29,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 RESULTS_DIR = BASE_DIR / "results"
+COMMENTS_DIR = BASE_DIR / "comments"
 OUTPUT_DIR = BASE_DIR / "data"
 
 
@@ -86,12 +87,28 @@ def generate_data(year=None, month=None) -> bool:
 
             facility_name = meta.get("facility_name", "")
 
+            # 対応する comments/YYYYMM/<stem>.json があれば日付キーでコメントを読み込む
+            comments_by_date: dict[int, str] = {}
+            comment_path = COMMENTS_DIR / month_folder.name / file_path.name
+            if comment_path.exists():
+                try:
+                    c_data = json.loads(comment_path.read_text(encoding="utf-8"))
+                    for c_item in c_data.get("daily_comments", []):
+                        c_date = c_item.get("date")
+                        c_text = c_item.get("comment")
+                        if isinstance(c_date, int) and isinstance(c_text, str) and c_text.strip():
+                            comments_by_date[c_date] = c_text.strip()
+                except Exception as e:
+                    logger.warning(f"Failed to load comments from {comment_path}: {e}")
+
             for m in data["daily_menus"]:
                 entry = dict(m)
                 entry["facility_name"] = facility_name
                 entry["year"] = f_year
                 entry["month"] = f_month
                 entry["date_id"] = f"{f_year}-{f_month}-{m['date']}"
+                if m.get("date") in comments_by_date:
+                    entry["comment"] = comments_by_date[m["date"]]
 
                 key = f"{f_year}_{f_month}"
                 month_cache.setdefault(key, []).append(entry)

@@ -46,6 +46,7 @@ downloads/
 images/
 raw_results/
 results/
+comments/
 results_bak/
 results_backup/
 *.bak 

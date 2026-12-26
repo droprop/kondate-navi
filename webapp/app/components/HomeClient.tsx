@@ -561,7 +561,7 @@ export default function HomeClient({
   return (
     <div className="min-h-screen bg-[#FFFDF9] font-sans text-stone-800 pb-10 selection:bg-orange-200">
       {/* ヘッダー */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-stone-100 px-4 py-3 sticky top-0 z-30 shadow-sm">
+      <header className="bg-white/95 backdrop-blur-md border-b border-stone-100 px-4 py-2.5 sticky top-0 z-30 shadow-sm">
         <div className="max-w-md mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="bg-orange-100 p-1.5 rounded-lg text-orange-600">
@@ -601,7 +601,7 @@ export default function HomeClient({
         </div>
       </header>
 
-      <main className="max-w-md mx-auto p-3 sm:p-4 space-y-4">
+      <main className="max-w-md mx-auto p-3 sm:p-4 space-y-3">
         {/* 学校未選択時のプロンプト（従来の洗練されたファーストビューカード） */}
         {!selectedSchool && (
           <div className="initial-guide-only bg-white rounded-3xl p-8 text-center shadow-sm border border-orange-100 space-y-4">
@@ -639,7 +639,7 @@ export default function HomeClient({
           <button
             type="button"
             onClick={() => changeView('today')}
-            className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${
+            className={`flex-1 py-1.5 rounded-xl text-sm font-bold transition-all ${
               viewMode === 'today' ? 'bg-white text-orange-600 shadow-sm' : 'text-stone-600'
             }`}
           >
@@ -648,7 +648,7 @@ export default function HomeClient({
           <button
             type="button"
             onClick={() => changeView('calendar')}
-            className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${
+            className={`flex-1 py-1.5 rounded-xl text-sm font-bold transition-all ${
               viewMode === 'calendar' ? 'bg-white text-orange-600 shadow-sm' : 'text-stone-600'
             }`}
           >

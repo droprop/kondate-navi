@@ -1,4 +1,4 @@
-import { UtensilsCrossed } from 'lucide-react';
+import { MessageCircle, UtensilsCrossed } from 'lucide-react';
 import { DailyMenu, sortMenuItems, parseMenuItem } from '../lib/menu';
 
 interface MenuDetailCardProps {
@@ -37,10 +37,10 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
   ];
 
   return (
-    <div className={isPreview ? 'space-y-3.5' : 'space-y-4'}>
+    <div className={isPreview ? 'space-y-3.5' : 'space-y-3'}>
       {/* お箸アラート */}
       {menu.needs_chopsticks ? (
-        <div className="bg-orange-500 text-white rounded-2xl py-[9px] px-4 flex items-center justify-center gap-3 shadow-md shadow-orange-500/20 ring-1 ring-white/20">
+        <div className="bg-orange-500 text-white rounded-2xl py-2 px-4 flex items-center justify-center gap-2.5 shadow-md shadow-orange-500/20 ring-1 ring-white/20">
           <span className={`text-xl ${isPreview ? '' : 'chopstick-bounce'}`}>🥢</span>
           {/* 白×オレンジは AA 通常基準(4.5)に届かないため、文字を大きくして実際の可読性を確保する */}
           <span className={`font-bold tracking-wide ${isPreview ? 'text-sm sm:text-base' : 'text-base'}`}>
@@ -48,7 +48,7 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
           </span>
         </div>
       ) : (
-        <div className="bg-stone-100 text-stone-600 rounded-2xl py-[9px] px-4 flex items-center justify-center gap-3 border border-stone-200/50">
+        <div className="bg-stone-100 text-stone-600 rounded-2xl py-2 px-4 flex items-center justify-center gap-2.5 border border-stone-200/50">
           <span className="text-xl">🥄</span>
           <span className={`font-bold tracking-wide ${isPreview ? 'text-sm sm:text-base' : 'text-base'}`}>
             今日はおはしいらないよ（スプーン等）
@@ -68,7 +68,7 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
           className={
             isPreview
               ? 'px-4 py-2.5 border-b border-stone-100 bg-stone-50/60 flex items-center justify-between'
-              : 'px-5 py-3 border-b border-stone-50 bg-stone-50/50 flex items-center justify-between'
+              : 'px-4 py-2 border-b border-stone-50 bg-stone-50/50 flex items-center justify-between'
           }
         >
           <span className="text-[11px] font-bold text-stone-500 tracking-widest">
@@ -86,10 +86,14 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
             return (
               <li
                 key={`${item}-${i}`}
-                className={`py-2.5 flex items-center relative ${
+                className={`flex items-center relative ${
                   isPreview
-                    ? `px-4 gap-3.5 ${isMain ? 'bg-gradient-to-r from-orange-50/80 to-white' : 'bg-white'}`
-                    : `px-5 gap-4 transition ${isMain ? 'bg-gradient-to-r from-orange-50/80 to-white' : 'active:bg-stone-50'}`
+                    ? `py-2.5 px-4 gap-3.5 ${isMain ? 'bg-gradient-to-r from-orange-50/80 to-white' : 'bg-white'}`
+                    : `px-4 gap-3.5 transition ${
+                        isMain
+                          ? 'py-2 bg-gradient-to-r from-orange-50/80 to-white'
+                          : 'py-1.5 active:bg-stone-50'
+                      }`
                 }`}
               >
                 {isMain && (
@@ -103,10 +107,10 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
                             ? 'bg-white ring-2 ring-orange-200 shadow-orange-100'
                             : 'bg-stone-50 border border-stone-100'
                         }`
-                      : `w-10 h-10 rounded-2xl flex items-center justify-center text-xl shrink-0 shadow-sm ${
+                      : `flex items-center justify-center shrink-0 shadow-sm ${
                           isMain
-                            ? 'bg-white ring-2 ring-orange-200 scale-105 shadow-orange-100'
-                            : 'bg-stone-50 border border-stone-100 grayscale-[0.2]'
+                            ? 'w-9 h-9 rounded-2xl text-lg bg-white ring-2 ring-orange-200 shadow-orange-100'
+                            : 'w-8 h-8 rounded-xl text-base bg-stone-50 border border-stone-100 ml-0.5 grayscale-[0.2]'
                         }`
                   }
                 >
@@ -132,7 +136,7 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
         className={
           isPreview
             ? 'bg-[#FFFDF9] rounded-2xl p-3 border border-stone-100 flex items-center justify-between gap-1'
-            : 'bg-white rounded-2xl p-3 border border-stone-100 shadow-sm flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar'
+            : 'bg-white rounded-2xl py-2 px-3 border border-stone-100 shadow-sm flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar'
         }
       >
         {nutritionItems.map((n) => (
@@ -145,7 +149,7 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
             </span>
             <span
               className={`font-en font-medium ${n.color} whitespace-nowrap ${
-                isPreview ? 'text-sm sm:text-base' : 'text-base'
+                isPreview ? 'text-sm sm:text-base' : 'text-[15px]'
               }`}
             >
               {n.val ?? '-'} <small className="text-[11px] font-normal">{n.unit}</small>
@@ -153,6 +157,25 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
           </div>
         ))}
       </div>
+
+      {/* きょうのひとこと（案C・13px：コメントがある日のみ表示） */}
+      {menu.comment && (
+        <div
+          className={
+            isPreview
+              ? 'rounded-2xl bg-gradient-to-br from-orange-50/75 via-amber-50/50 to-orange-50/40 border border-orange-200/60 px-3.5 py-3 space-y-1.5'
+              : 'rounded-3xl bg-gradient-to-br from-orange-50/75 via-amber-50/50 to-orange-50/40 border border-orange-200/60 shadow-sm px-4 py-3.5 space-y-1.5'
+          }
+        >
+          <div className="inline-flex items-center gap-1.5 bg-white/90 text-orange-700 border border-orange-200/70 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+            <MessageCircle size={13} aria-hidden="true" />
+            <span>きょうのひとこと</span>
+          </div>
+          <p className="text-[13px] text-stone-800 font-medium leading-[1.7] px-0.5">
+            {menu.comment}
+          </p>
+        </div>
+      )}
 
       {/* 三色食品群 */}
       <div

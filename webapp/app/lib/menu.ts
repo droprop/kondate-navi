@@ -7,6 +7,7 @@ export interface DailyMenu {
   year: number;
   month: number;
   date_id: string;
+  comment?: string;
   ingredients: {
     energy_source: string[];
     body_building: string[];

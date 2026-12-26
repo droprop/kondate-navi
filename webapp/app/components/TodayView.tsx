@@ -104,16 +104,16 @@ export default function TodayView({
   const dayOfWeek = currentDate.getDay();
 
   return (
-    <div className="space-y-4">
-      {/* 日付ナビゲーション */}
-      <div className="flex items-center justify-between px-2">
+    <div className="space-y-3">
+      {/* 日付ナビゲーション（2段横並びコンパクト） */}
+      <div className="flex items-center justify-between px-1">
         <button
           type="button"
           onClick={onPrevDay}
           aria-label="前の日へ"
-          className="p-2 text-orange-500 active:scale-95 transition hover:bg-orange-50 rounded-full mb-5"
+          className="p-2 text-orange-500 active:scale-95 transition hover:bg-orange-50 rounded-full"
         >
-          <ChevronLeft size={28} />
+          <ChevronLeft size={24} />
         </button>
         <div
           key={isMounted ? 'client' : 'server'}
@@ -121,39 +121,41 @@ export default function TodayView({
         >
           <div
             suppressHydrationWarning
-            className="font-en text-[11px] font-black text-stone-500 uppercase tracking-widest leading-none mb-1"
+            className="font-en text-[10px] font-black text-stone-500 uppercase tracking-widest leading-none mb-1"
           >
             {currentDate.getFullYear()} / {currentDate.getMonth() + 1}
           </div>
-          <div className="flex items-baseline gap-1">
+          <div className="flex items-center gap-2">
+            <div className="flex items-baseline gap-0.5">
+              <div
+                suppressHydrationWarning
+                className="font-en text-[30px] font-black text-stone-800 tracking-tighter leading-none"
+              >
+                {currentDate.getDate()}
+              </div>
+              <span className="text-sm font-bold text-stone-800">日</span>
+            </div>
             <div
               suppressHydrationWarning
-              className="font-en text-4xl font-black text-stone-800 tracking-tighter leading-none"
+              className={`text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm border leading-tight ${
+                dayOfWeek === 0
+                  ? 'bg-red-50 text-red-600 border-red-100'
+                  : dayOfWeek === 6
+                  ? 'bg-blue-50 text-blue-600 border-blue-100'
+                  : 'bg-orange-50 text-orange-600 border-orange-100'
+              }`}
             >
-              {currentDate.getDate()}
+              {WEEKDAY_LABELS[dayOfWeek]}曜日
             </div>
-            <span className="text-lg font-bold text-stone-800">日</span>
-          </div>
-          <div
-            suppressHydrationWarning
-            className={`text-sm font-bold px-3 py-0.5 rounded-full shadow-sm mt-1.5 border ${
-              dayOfWeek === 0
-                ? 'bg-red-50 text-red-600 border-red-100'
-                : dayOfWeek === 6
-                ? 'bg-blue-50 text-blue-600 border-blue-100'
-                : 'bg-orange-50 text-orange-600 border-orange-100'
-            }`}
-          >
-            {WEEKDAY_LABELS[dayOfWeek]}曜日
           </div>
         </div>
         <button
           type="button"
           onClick={onNextDay}
           aria-label="次の日へ"
-          className="p-2 text-orange-500 active:scale-95 transition hover:bg-orange-50 rounded-full mb-5"
+          className="p-2 text-orange-500 active:scale-95 transition hover:bg-orange-50 rounded-full"
         >
-          <ChevronRight size={28} />
+          <ChevronRight size={24} />
         </button>
       </div>
 

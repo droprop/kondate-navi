@@ -7,6 +7,7 @@ This script chains together:
 1. PDF Download
 2. Gemini Transcription & Region Analysis
 2.5. Menu Enrichment (Emojis & Main Dish Flags)
+2.7. Daily Comment Generation (with PDF Footer Column Image)
 3. JSON Aggregation
 3.5. Quality Validation Gate
 4. Publish (Optional, with --push)
@@ -46,6 +47,7 @@ def main():
     parser.add_argument("--month", type=int, help="Target month (1-12)")
     parser.add_argument("--push", action="store_true", help="Git commit & push automatically after success")
     parser.add_argument("--force", action="store_true", help="Force re-transcription even if JSON exists")
+    parser.add_argument("--force-comments", action="store_true", help="Force re-generating daily comments")
     args = parser.parse_args()
 
     now = datetime.now(JST)
@@ -102,6 +104,20 @@ def main():
     result = subprocess.run(enrich_cmd)
     if result.returncode != 0:
         logger.error("Enrich tool crashed or timed out. Aborting pipeline.")
+        sys.exit(1)
+
+    # Step 2.7: Generate Daily Comments
+    logger.info("[Step 2.7] Triggering Vertex AI Daily Comment Generation...")
+    comments_cmd = [
+        sys.executable, "src/generate_comments.py",
+        "--year", str(target_year),
+        "--month", str(target_month)
+    ]
+    if args.force or args.force_comments:
+        comments_cmd.append("--force")
+    result = subprocess.run(comments_cmd)
+    if result.returncode != 0:
+        logger.error("Comment generation tool crashed or timed out. Aborting pipeline.")
         sys.exit(1)
 
     # Step 3: Generate and aggregate data

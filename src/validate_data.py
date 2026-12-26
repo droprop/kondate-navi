@@ -59,6 +59,22 @@ NUTRITION_BOUNDS = {
     "fat_g": (3, 70),
 }
 
+# 一言コメントの妥当文字数レンジとNG表現（硬いレポート語・説教口調・記号）
+COMMENT_LENGTH_BOUNDS = (25, 56)
+COMMENT_NG_TERMS = [
+    "脂質",
+    "塩分",
+    "摂取",
+    "栄養バランス",
+    "和洋折衷",
+    "調理法",
+    "しましょう",
+    "気をつけて",
+    "心がけて",
+    "バランスよく食べ",
+    "◎",
+]
+
 
 class Report:
     """1ファイル分の検証結果。errors があれば公開を止める。"""
@@ -118,6 +134,11 @@ def validate_month_file(path: Path) -> Report:
         seen_dates: set[int] = set()
         chopstick_flags: list[bool] = []
         star_days = 0
+        has_any_comment = any(
+            isinstance(x.get("comment"), str) and x.get("comment", "").strip() != ""
+            for x in items
+        )
+        seen_comments: dict[str, int] = {}
 
         for m in items:
             date = m.get("date")
@@ -167,6 +188,25 @@ def validate_month_file(path: Path) -> Report:
             chopstick_flags.append(bool(m.get("needs_chopsticks")))
             if any(isinstance(x, str) and x.startswith("★") for x in mi):
                 star_days += 1
+
+            # 一言コメント検証（コメントが入っている月/調理場のみ対象とし過去月との互換性を維持）
+            if has_any_comment:
+                comment = m.get("comment")
+                if not isinstance(comment, str) or comment.strip() == "":
+                    rep.warn(f"{tag}: comment が空または欠落しています。")
+                else:
+                    c_str = comment.strip()
+                    c_len = len(c_str)
+                    c_lo, c_hi = COMMENT_LENGTH_BOUNDS
+                    if not (c_lo <= c_len <= c_hi):
+                        rep.warn(f"{tag}: comment の文字数({c_len}文字)が推奨レンジ [{c_lo}, {c_hi}] 外です: {c_str}")
+                    for ng in COMMENT_NG_TERMS:
+                        if ng in c_str:
+                            rep.warn(f"{tag}: comment にNG表現『{ng}』が含まれています: {c_str}")
+                    if c_str in seen_comments:
+                        rep.warn(f"{tag}: comment が {seen_comments[c_str]}日 と完全重複しています。")
+                    else:
+                        seen_comments[c_str] = date
 
         n = len(items)
 
