@@ -37,10 +37,10 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
   ];
 
   return (
-    <div className={isPreview ? 'space-y-3.5' : 'space-y-3'}>
+    <div className="space-y-3.5">
       {/* お箸アラート */}
       {menu.needs_chopsticks ? (
-        <div className="bg-orange-500 text-white rounded-2xl py-2 px-4 flex items-center justify-center gap-2.5 shadow-md shadow-orange-500/20 ring-1 ring-white/20">
+        <div className="bg-orange-500 text-white rounded-2xl py-[9px] px-4 flex items-center justify-center gap-2.5 shadow-md shadow-orange-500/20 ring-1 ring-white/20">
           <span className={`text-xl ${isPreview ? '' : 'chopstick-bounce'}`}>🥢</span>
           {/* 白×オレンジは AA 通常基準(4.5)に届かないため、文字を大きくして実際の可読性を確保する */}
           <span className={`font-bold tracking-wide ${isPreview ? 'text-sm sm:text-base' : 'text-base'}`}>
@@ -48,7 +48,7 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
           </span>
         </div>
       ) : (
-        <div className="bg-stone-100 text-stone-600 rounded-2xl py-2 px-4 flex items-center justify-center gap-2.5 border border-stone-200/50">
+        <div className="bg-stone-100 text-stone-600 rounded-2xl py-[9px] px-4 flex items-center justify-center gap-2.5 border border-stone-200/50">
           <span className="text-xl">🥄</span>
           <span className={`font-bold tracking-wide ${isPreview ? 'text-sm sm:text-base' : 'text-base'}`}>
             今日はおはしいらないよ（スプーン等）
@@ -68,7 +68,7 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
           className={
             isPreview
               ? 'px-4 py-2.5 border-b border-stone-100 bg-stone-50/60 flex items-center justify-between'
-              : 'px-4 py-2 border-b border-stone-50 bg-stone-50/50 flex items-center justify-between'
+              : 'px-4 py-2.5 border-b border-stone-50 bg-stone-50/50 flex items-center justify-between'
           }
         >
           <span className="text-[11px] font-bold text-stone-500 tracking-widest">
@@ -136,7 +136,7 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
         className={
           isPreview
             ? 'bg-[#FFFDF9] rounded-2xl p-3 border border-stone-100 flex items-center justify-between gap-1'
-            : 'bg-white rounded-2xl py-2 px-3 border border-stone-100 shadow-sm flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar'
+            : 'bg-white rounded-2xl py-2.5 px-3 border border-stone-100 shadow-sm flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar'
         }
       >
         {nutritionItems.map((n) => (

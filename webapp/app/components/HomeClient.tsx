@@ -601,7 +601,7 @@ export default function HomeClient({
         </div>
       </header>
 
-      <main className="max-w-md mx-auto p-3 sm:p-4 space-y-3">
+      <main className="max-w-md mx-auto p-3 sm:p-4 space-y-3.5">
         {/* 学校未選択時のプロンプト（従来の洗練されたファーストビューカード） */}
         {!selectedSchool && (
           <div className="initial-guide-only bg-white rounded-3xl p-8 text-center shadow-sm border border-orange-100 space-y-4">

@@ -104,7 +104,7 @@ export default function TodayView({
   const dayOfWeek = currentDate.getDay();
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
       {/* 日付ナビゲーション（2段横並びコンパクト） */}
       <div className="flex items-center justify-between px-1">
         <button
