@@ -1,0 +1,20 @@
+{
+  "name": "kondate-push-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/webpush.test.mjs test/messages.test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "@cloudflare/workers-types": "latest",
+    "cf": "latest",
+    "typescript": "^5.8.2",
+    "vite": "^7.0.0"
+  }
+}

@@ -58,7 +58,8 @@ export default function InstallDialog({
           />
           <p className="text-xs font-medium text-stone-700 leading-relaxed">
             ホーム画面から開くと、好きな料理をマークできる
-            <strong>「お気に入りメニュー」機能</strong>も使えるようになります（長期休みでも消えません）。
+            <strong>「お気に入りメニュー」</strong>や
+            <strong>「朝・夕の通知」</strong>も使えるようになります（長期休みでも消えません）。
           </p>
         </div>
       </div>

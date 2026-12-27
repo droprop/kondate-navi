@@ -23,6 +23,16 @@ import {
   normalizeMenuKey,
   saveFavorites,
 } from '../lib/favorites';
+import {
+  DEFAULT_PUSH_PREFS,
+  type PushPreferences,
+  getFacilityIdFromSchool,
+  getNotificationPermission,
+  isPushFeatureAvailable,
+  loadPushPrefs,
+  sendTestPushNotification,
+  syncPushSubscription,
+} from '../lib/push';
 import MenuDetailCard from './MenuDetailCard';
 import TodayView from './TodayView';
 import MonthListView from './MonthListView';
@@ -69,6 +79,9 @@ interface ClientBootstrap {
   cacheKey: string;
   cachedMenus: DailyMenu[] | null;
   favorites: FavoriteMenuItem[];
+  pushPrefs: PushPreferences;
+  pushAvailable: boolean;
+  pushPermission: NotificationPermission | 'unsupported';
   isStandalone: boolean;
   installEnv: InstallEnv;
 }
@@ -79,6 +92,9 @@ const SERVER_BOOTSTRAP: ClientBootstrap = {
   cacheKey: '',
   cachedMenus: null,
   favorites: EMPTY_FAVORITES,
+  pushPrefs: DEFAULT_PUSH_PREFS,
+  pushAvailable: false,
+  pushPermission: 'unsupported',
   isStandalone: true,
   installEnv: 'desktop',
 };
@@ -151,6 +167,9 @@ function getClientBootstrap(): ClientBootstrap {
 
   const installEnv = detectInstallEnv();
   const favorites = isStandalone ? loadFavorites() : EMPTY_FAVORITES;
+  const pushAvailable = isStandalone && isPushFeatureAvailable();
+  const pushPrefs = pushAvailable ? loadPushPrefs() : DEFAULT_PUSH_PREFS;
+  const pushPermission = pushAvailable ? getNotificationPermission() : 'unsupported';
 
   lastBootstrapSig = sig;
   lastBootstrapSnap = {
@@ -159,6 +178,9 @@ function getClientBootstrap(): ClientBootstrap {
     cacheKey,
     cachedMenus,
     favorites,
+    pushPrefs,
+    pushAvailable,
+    pushPermission,
     isStandalone,
     installEnv,
   };
@@ -327,6 +349,12 @@ export default function HomeClient({
   const [failedMonths, setFailedMonths] = useState<Record<string, boolean>>({});
   const [userSelectedSchool, setUserSelectedSchool] = useState<string | null>(null);
   const [userFavorites, setUserFavorites] = useState<FavoriteMenuItem[] | null>(null);
+  const [userPushPrefs, setUserPushPrefs] = useState<PushPreferences | null>(null);
+  const [userPushPermission, setUserPushPermission] = useState<
+    NotificationPermission | 'unsupported' | null
+  >(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatusMessage, setPushStatusMessage] = useState<string | null>(null);
   const [isSettingOpen, setIsSettingOpen] = useState(false);
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [todayDate, setTodayDate] = useState(() => new Date());
@@ -345,6 +373,9 @@ export default function HomeClient({
   const installEnv = bootstrap.installEnv;
   const favoritesEnabled = isMounted && isStandalone;
   const favorites = userFavorites ?? bootstrap.favorites;
+  const pushAvailable = isMounted && bootstrap.pushAvailable;
+  const pushPrefs = userPushPrefs ?? bootstrap.pushPrefs;
+  const pushPermission = userPushPermission ?? bootstrap.pushPermission;
   const favoriteKeys = useMemo(() => new Set(favorites.map((f) => f.key)), [favorites]);
   const showInstallButton =
     !isStandalone &&
@@ -837,7 +868,78 @@ export default function HomeClient({
     }
   }, [deferredInstallPrompt]);
 
-  const closeSettings = useCallback(() => setIsSettingOpen(false), []);
+  const handleSelectSchoolFromSettings = useCallback(
+    (name: string) => {
+      setUserSelectedSchool(name);
+      if (!pushAvailable) return;
+      if (pushPrefs.morningMode === 'off' && !pushPrefs.eveningEnabled) return;
+      const facilityId = getFacilityIdFromSchool(name);
+      if (!facilityId) return;
+      // 通知ONのまま学校（調理場）を変更したら裏で新しい調理場へ自動同期する
+      void syncPushSubscription({
+        facilityId,
+        morningMode: pushPrefs.morningMode,
+        eveningEnabled: pushPrefs.eveningEnabled,
+        silentOnly: true,
+      });
+    },
+    [pushAvailable, pushPrefs]
+  );
+
+  const handleChangePushPrefs = useCallback(
+    async (next: PushPreferences) => {
+      const facilityId = getFacilityIdFromSchool(selectedSchool);
+      if (!facilityId || pushBusy) return;
+      setPushBusy(true);
+      setPushStatusMessage(null);
+      try {
+        const res = await syncPushSubscription({
+          facilityId,
+          morningMode: next.morningMode,
+          eveningEnabled: next.eveningEnabled,
+        });
+        if (res.permission) {
+          setUserPushPermission(res.permission);
+        }
+        if (res.ok) {
+          setUserPushPrefs(next);
+          setPushStatusMessage(
+            next.morningMode === 'off' && !next.eveningEnabled
+              ? '通知をオフにしました'
+              : '通知設定を保存しました'
+          );
+        } else if (res.error === 'denied') {
+          setPushStatusMessage('通知が許可されていません');
+        } else {
+          setPushStatusMessage('設定の保存に失敗しました（通信をご確認ください）');
+        }
+      } finally {
+        setPushBusy(false);
+      }
+    },
+    [selectedSchool, pushBusy]
+  );
+
+  const handleSendTestPush = useCallback(async () => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushStatusMessage(null);
+    try {
+      const res = await sendTestPushNotification();
+      setPushStatusMessage(
+        res.ok
+          ? 'テスト通知を送りました！まもなく届きます'
+          : 'テスト通知の送信に失敗しました（設定を一度入れ直してください）'
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  }, [pushBusy]);
+
+  const closeSettings = useCallback(() => {
+    setIsSettingOpen(false);
+    setPushStatusMessage(null);
+  }, []);
   const closeInstall = useCallback(() => setIsInstallModalOpen(false), []);
 
   return (
@@ -1249,10 +1351,17 @@ export default function HomeClient({
         isOpen={isSettingOpen}
         onClose={closeSettings}
         selectedSchool={selectedSchool}
-        onSelectSchool={setUserSelectedSchool}
+        onSelectSchool={handleSelectSchoolFromSettings}
         favoritesEnabled={favoritesEnabled}
         favorites={favorites}
         onRemoveFavorite={handleRemoveFavorite}
+        pushAvailable={pushAvailable}
+        pushPrefs={pushPrefs}
+        pushBusy={pushBusy}
+        pushStatusMessage={pushStatusMessage}
+        pushPermission={pushPermission}
+        onChangePushPrefs={handleChangePushPrefs}
+        onSendTestPush={handleSendTestPush}
       />
 
       <InstallDialog

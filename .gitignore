@@ -5,6 +5,14 @@ webapp/build/
 webapp/.env*.local
 webapp/.env
 
+# Cloudflare Push Worker
+push-worker/node_modules/
+push-worker/.cf/
+push-worker/.cloudflare/
+push-worker/.wrangler/
+push-worker/.dev.vars
+push-worker/.dev.vars.*
+
 # Python Environment
 .venv/
 venv/

@@ -1,8 +1,9 @@
 'use client';
 
-import { ChevronDown, Heart, School, X } from 'lucide-react';
+import { Bell, ChevronDown, Heart, School, Send, X } from 'lucide-react';
 import { SCHOOL_CATEGORIES } from '../lib/schools';
 import { type FavoriteMenuItem } from '../lib/favorites';
+import { type PushMorningMode, type PushPreferences } from '../lib/push';
 import { useModalDialog } from '../lib/useModalDialog';
 
 interface SettingsDialogProps {
@@ -13,7 +14,20 @@ interface SettingsDialogProps {
   favoritesEnabled?: boolean;
   favorites?: FavoriteMenuItem[];
   onRemoveFavorite?: (key: string) => void;
+  pushAvailable?: boolean;
+  pushPrefs?: PushPreferences;
+  pushBusy?: boolean;
+  pushStatusMessage?: string | null;
+  pushPermission?: NotificationPermission | 'unsupported';
+  onChangePushPrefs?: (next: PushPreferences) => void;
+  onSendTestPush?: () => void;
 }
+
+const MORNING_OPTIONS: ReadonlyArray<{ value: PushMorningMode; label: string }> = [
+  { value: 'off', label: 'OFF' },
+  { value: 'all', label: '毎日' },
+  { value: 'chopsticks', label: 'お箸の日だけ' },
+];
 
 export default function SettingsDialog({
   isOpen,
@@ -23,8 +37,16 @@ export default function SettingsDialog({
   favoritesEnabled = false,
   favorites = [],
   onRemoveFavorite,
+  pushAvailable = false,
+  pushPrefs = { morningMode: 'off', eveningEnabled: false },
+  pushBusy = false,
+  pushStatusMessage = null,
+  pushPermission = 'default',
+  onChangePushPrefs,
+  onSendTestPush,
 }: SettingsDialogProps) {
   const { ref, handleLightDismiss } = useModalDialog(isOpen);
+  const hasAnyPushEnabled = pushPrefs.morningMode !== 'off' || pushPrefs.eveningEnabled;
 
   return (
     <dialog
@@ -86,6 +108,118 @@ export default function SettingsDialog({
               </div>
             );
           })}
+
+          {favoritesEnabled && pushAvailable && selectedSchool && onChangePushPrefs && (
+            <div className="space-y-3 pt-3 border-t border-stone-100">
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-2">
+                  <Bell size={15} className="text-orange-500" aria-hidden="true" />
+                  <h3 className="text-sm font-bold text-stone-600 tracking-wide">
+                    通知の設定
+                  </h3>
+                </div>
+                {pushBusy && (
+                  <span className="text-[11px] font-medium text-stone-400">保存中...</span>
+                )}
+              </div>
+
+              <div className="rounded-2xl bg-stone-50/80 border border-stone-100 p-3.5 space-y-3.5">
+                {/* 朝の通知（7:00） */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-stone-700">朝 7:00（お箸と今日の献立）</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 bg-stone-200/70 p-1 rounded-xl">
+                    {MORNING_OPTIONS.map((opt) => {
+                      const active = pushPrefs.morningMode === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={pushBusy}
+                          onClick={() =>
+                            onChangePushPrefs({ ...pushPrefs, morningMode: opt.value })
+                          }
+                          className={`py-1.5 px-1 rounded-lg text-[11px] font-bold transition ${
+                            active
+                              ? 'bg-white text-orange-600 shadow-sm'
+                              : 'text-stone-600 hover:text-stone-800'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 夕方の通知（16:00） */}
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-stone-200/60">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-stone-700">
+                      夕方 16:00（昼のふりかえり）
+                    </div>
+                    <p className="text-[11px] text-stone-500 mt-0.5">
+                      今日の献立と明日のお箸をお知らせ
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={pushPrefs.eveningEnabled}
+                    disabled={pushBusy}
+                    onClick={() =>
+                      onChangePushPrefs({
+                        ...pushPrefs,
+                        eveningEnabled: !pushPrefs.eveningEnabled,
+                      })
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                      pushPrefs.eveningEnabled ? 'bg-orange-500' : 'bg-stone-300'
+                    }`}
+                  >
+                    <span className="sr-only">夕方の通知を切り替え</span>
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                        pushPrefs.eveningEnabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {hasAnyPushEnabled && onSendTestPush && (
+                  <div className="pt-2 border-t border-stone-200/60 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={pushBusy}
+                      onClick={onSendTestPush}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-orange-200 text-[11px] font-bold text-orange-600 hover:bg-orange-50 active:scale-95 transition disabled:opacity-50"
+                    >
+                      <Send size={12} aria-hidden="true" />
+                      <span>テスト通知を送る</span>
+                    </button>
+                    <span className="text-[10px] text-stone-400">2秒ほどで届きます</span>
+                  </div>
+                )}
+
+                {pushPermission === 'denied' && (
+                  <p className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-100 rounded-xl px-2.5 py-2 leading-relaxed">
+                    通知がオフになっています。端末の「設定」からこのアプリの通知を許可してください。
+                  </p>
+                )}
+
+                {pushStatusMessage && (
+                  <p className="text-[11px] font-bold text-orange-700 px-0.5">
+                    {pushStatusMessage}
+                  </p>
+                )}
+
+                <p className="text-[10px] text-stone-500 leading-relaxed">
+                  ※土日・祝日・夏休みなど給食がない日は鳴りません
+                </p>
+              </div>
+            </div>
+          )}
 
           {favoritesEnabled && (
             <div className="space-y-2.5 pt-2 border-t border-stone-100">
