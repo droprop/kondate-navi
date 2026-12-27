@@ -295,6 +295,8 @@ export default function HomeClient({
   const [userSelectedSchool, setUserSelectedSchool] = useState<string | null>(null);
   const [isSettingOpen, setIsSettingOpen] = useState(false);
   const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [todayDate, setTodayDate] = useState(() => new Date());
+  const [reloadTick, setReloadTick] = useState(0);
   const [viewMode, setViewMode] = useState<'today' | 'calendar'>('today');
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [previewFacilityIdx, setPreviewFacilityIdx] = useState(0);
@@ -349,8 +351,10 @@ export default function HomeClient({
       if (freshKey === prevTodayKey) return;
 
       lastTodayKeyRef.current = freshKey;
-      // 新しい日になったら最新データ再検証を許可
+      setTodayDate(freshNow);
+      // 新しい日になったら同月内でも最新データ再検証を確実に発火させる
       fetchedMonthsRef.current.clear();
+      setReloadTick((t) => t + 1);
 
       // ユーザーが「前回の今日」を見ていた場合のみ、新しい今日へ自動更新する
       setCurrentDate((prev) => (toDayKey(prev) === prevTodayKey ? freshNow : prev));
@@ -376,6 +380,8 @@ export default function HomeClient({
   const effectiveMonthMenus = menusCache[currentCacheKey] ?? bootstrapMonthMenus;
   const isLoadingCurrentMonth =
     Boolean(selectedSchool) && effectiveMonthMenus === null && !failedMonths[currentCacheKey];
+  const isCurrentMonthError =
+    Boolean(failedMonths[currentCacheKey]) && effectiveMonthMenus === null;
 
   // 動的Fetch処理 (学校選択済み かつ 年月が変わるたびに実行)
   useEffect(() => {
@@ -465,7 +471,7 @@ export default function HomeClient({
       cancelled = true;
       controller.abort();
     };
-  }, [selectedSchool, currentYear, currentMonth]);
+  }, [selectedSchool, currentYear, currentMonth, reloadTick]);
 
   const currentMonthMenusData = effectiveMonthMenus ?? EMPTY_MENUS;
 
@@ -498,6 +504,135 @@ export default function HomeClient({
       .sort((a, b) => a.date - b.date);
   }, [currentMonthMenusData, selectedSchool, currentYear, currentMonth]);
 
+  const nextMonthYear = currentMonth === 12 ? currentYear + 1 : currentYear;
+  const nextMonthNum = currentMonth === 12 ? 1 : currentMonth + 1;
+  const nextCacheKey = `${nextMonthYear}_${nextMonthNum}`;
+  const hasRemainingInCurrentMonth = currentMonthMenus.some((m) => m.date > currentDay);
+  const shouldPrefetchNextMonth = Boolean(
+    selectedSchool &&
+      viewMode === 'today' &&
+      !displayMenu &&
+      !isLoadingCurrentMonth &&
+      !isCurrentMonthError &&
+      effectiveMonthMenus !== null &&
+      !hasRemainingInCurrentMonth
+  );
+
+  // 月末や冬休みなど当月に残りの給食がないときだけ、翌月データを1回確認してジャンプ導線を出す
+  useEffect(() => {
+    if (!shouldPrefetchNextMonth) return;
+    if (menusCache[nextCacheKey] !== undefined) return;
+    if (fetchedMonthsRef.current.has(nextCacheKey)) return;
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    async function prefetchNextMonth() {
+      const localSWRKey = `${SWR_PREFIX}${nextCacheKey}`;
+      const cachedString = safeGetStorage(localSWRKey);
+      let hasValidCache = false;
+      if (cachedString) {
+        try {
+          const parsed = JSON.parse(cachedString);
+          if (Array.isArray(parsed)) {
+            hasValidCache = true;
+            setMenusCache((prev) =>
+              prev[nextCacheKey] ? prev : { ...prev, [nextCacheKey]: parsed }
+            );
+          }
+        } catch {
+          // 破損キャッシュは無視
+        }
+      }
+
+      try {
+        const baseUrl = (process.env.NEXT_PUBLIC_MENU_BASE_URL || '/data').replace(/\/$/, '');
+        const res = await fetch(`${baseUrl}/${nextCacheKey}.json`, {
+          cache: 'no-cache',
+          signal: controller.signal,
+        });
+        if (cancelled) return;
+
+        if (!res.ok) {
+          if (res.status === 404) {
+            fetchedMonthsRef.current.add(nextCacheKey);
+            if (!hasValidCache) {
+              setMenusCache((prev) => ({ ...prev, [nextCacheKey]: [] }));
+            }
+          }
+          return;
+        }
+
+        const data = (await res.json()) as { menus?: DailyMenu[] };
+        if (cancelled) return;
+        const apiMenus = Array.isArray(data.menus) ? data.menus : [];
+        const serialized = JSON.stringify(apiMenus);
+        fetchedMonthsRef.current.add(nextCacheKey);
+        if (!hasValidCache || serialized !== cachedString) {
+          setMenusCache((prev) => ({ ...prev, [nextCacheKey]: apiMenus }));
+          safeSetStorage(localSWRKey, serialized);
+        }
+      } catch {
+        // 翌月先読みの失敗は静かに無視する
+      }
+    }
+
+    prefetchNextMonth();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [shouldPrefetchNextMonth, nextCacheKey, menusCache]);
+
+  const nextSchoolLunch = useMemo(() => {
+    if (!selectedSchool) return null;
+    const facility = SCHOOL_MAPPING[selectedSchool]?.facility;
+    if (!facility) return null;
+
+    const upcomingInMonth = currentMonthMenus.find((m) => m.date > currentDay);
+    if (upcomingInMonth) {
+      return {
+        year: upcomingInMonth.year,
+        month: upcomingInMonth.month,
+        date: upcomingInMonth.date,
+        dayOfWeek: upcomingInMonth.day_of_week,
+      };
+    }
+
+    const nextMonthData = menusCache[nextCacheKey];
+    if (!nextMonthData) return null;
+    const firstNext = nextMonthData
+      .filter(
+        (menu) =>
+          menu.facility_name === facility &&
+          menu.year === nextMonthYear &&
+          menu.month === nextMonthNum
+      )
+      .sort((a, b) => a.date - b.date)[0];
+    if (!firstNext) return null;
+    return {
+      year: firstNext.year,
+      month: firstNext.month,
+      date: firstNext.date,
+      dayOfWeek: firstNext.day_of_week,
+    };
+  }, [
+    selectedSchool,
+    currentMonthMenus,
+    currentDay,
+    menusCache,
+    nextCacheKey,
+    nextMonthYear,
+    nextMonthNum,
+  ]);
+
+  const handleRetryCurrentMonth = useCallback(() => {
+    fetchedMonthsRef.current.delete(currentCacheKey);
+    setFailedMonths((prev) => ({ ...prev, [currentCacheKey]: false }));
+    setReloadTick((t) => t + 1);
+  }, [currentCacheKey]);
+
   const changeView = useCallback((mode: 'today' | 'calendar') => {
     runViewTransition(() => {
       setViewMode(mode);
@@ -505,6 +640,43 @@ export default function HomeClient({
         window.scrollTo(0, 0);
       }
     });
+  }, []);
+
+  const handleTodayTabClick = useCallback(() => {
+    if (viewMode === 'today' && toDayKey(currentDate) !== toDayKey(todayDate)) {
+      const currentUtc = Date.UTC(
+        currentDate.getFullYear(),
+        currentDate.getMonth(),
+        currentDate.getDate()
+      );
+      const todayUtc = Date.UTC(
+        todayDate.getFullYear(),
+        todayDate.getMonth(),
+        todayDate.getDate()
+      );
+      runViewTransition(
+        () => {
+          setCurrentDate(
+            new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate())
+          );
+          window.scrollTo(0, 0);
+        },
+        currentUtc < todayUtc ? 'forward' : 'backward'
+      );
+      return;
+    }
+    changeView('today');
+  }, [viewMode, currentDate, todayDate, changeView]);
+
+  const handleJumpToDate = useCallback((year: number, month: number, date: number) => {
+    runViewTransition(
+      () => {
+        setCurrentDate(new Date(year, month - 1, date));
+        setViewMode('today');
+        window.scrollTo(0, 0);
+      },
+      'forward'
+    );
   }, []);
 
   const shiftDate = useCallback((days: number) => {
@@ -638,7 +810,7 @@ export default function HomeClient({
         <div className="flex bg-stone-100 p-1 rounded-2xl shadow-inner">
           <button
             type="button"
-            onClick={() => changeView('today')}
+            onClick={handleTodayTabClick}
             className={`flex-1 py-1.5 rounded-xl text-sm font-bold transition-all ${
               viewMode === 'today' ? 'bg-white text-orange-600 shadow-sm' : 'text-stone-600'
             }`}
@@ -659,19 +831,27 @@ export default function HomeClient({
         {viewMode === 'today' ? (
           <TodayView
             currentDate={currentDate}
+            today={todayDate}
             isMounted={isMounted}
             displayMenu={displayMenu}
             selectedSchool={selectedSchool}
             loading={isLoadingCurrentMonth}
+            isError={isCurrentMonthError}
+            onRetry={handleRetryCurrentMonth}
+            nextSchoolLunch={nextSchoolLunch}
+            onJumpToDate={handleJumpToDate}
             onPrevDay={() => shiftDate(-1)}
             onNextDay={() => shiftDate(1)}
           />
         ) : (
           <MonthListView
             currentDate={currentDate}
+            today={todayDate}
             menus={currentMonthMenus}
             selectedSchool={selectedSchool}
             loading={isLoadingCurrentMonth}
+            isError={isCurrentMonthError}
+            onRetry={handleRetryCurrentMonth}
             onPrevMonth={() => shiftMonth(-1)}
             onNextMonth={() => shiftMonth(1)}
             onSelectDate={handleSelectDateFromList}

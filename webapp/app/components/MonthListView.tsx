@@ -1,14 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Info, School } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info, RefreshCw, School, WifiOff } from 'lucide-react';
 import { DailyMenu, sortMenuItems, parseMenuItem } from '../lib/menu';
 
 interface MonthListViewProps {
   currentDate: Date;
+  today: Date;
   menus: DailyMenu[];
   selectedSchool: string;
   loading?: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onSelectDate: (date: number) => void;
@@ -16,9 +19,12 @@ interface MonthListViewProps {
 
 export default function MonthListView({
   currentDate,
+  today,
   menus,
   selectedSchool,
   loading = false,
+  isError = false,
+  onRetry,
   onPrevMonth,
   onNextMonth,
   onSelectDate,
@@ -26,7 +32,6 @@ export default function MonthListView({
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
-  const today = new Date();
   const todayDate = today.getDate();
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
 
@@ -139,6 +144,26 @@ export default function MonthListView({
               {[...Array(6)].map((_, idx) => (
                 <div key={idx} className="h-16 bg-stone-100 rounded-2xl animate-pulse" />
               ))}
+            </div>
+          ) : isError ? (
+            <div className="py-16 px-4 text-center text-stone-600 flex flex-col items-center justify-center space-y-4">
+              <WifiOff size={36} className="text-stone-400" />
+              <div className="space-y-1">
+                <p className="font-bold text-sm">献立データを読み込めませんでした</p>
+                <p className="text-xs text-stone-500 leading-relaxed">
+                  通信環境をご確認のうえ、もう一度お試しください
+                </p>
+              </div>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-stone-200 shadow-sm text-xs font-bold text-stone-700 hover:text-orange-600 hover:border-orange-200 active:scale-95 transition"
+                >
+                  <RefreshCw size={14} aria-hidden="true" />
+                  <span>もう一度読み込む</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="py-20 text-center text-stone-500 space-y-2">

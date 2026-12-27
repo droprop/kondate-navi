@@ -9,20 +9,20 @@ export default function SiteFooter() {
         （曜日ラベル・栄養ラベル等の 11px / stone-500）より小さくも薄くもしないこと。
         同サイズ・やや濃いめ = 相対的な目立ちにくさがない、という水準で止めている。
       */}
-      <p className="text-[11px] font-medium text-stone-600 leading-relaxed max-w-[330px] mx-auto">
-        浦安市が公開する献立表をAIで読み取り、見やすく表示しています。正確な情報は
+      <p className="text-[11px] font-medium text-stone-600 leading-relaxed max-w-[340px] mx-auto">
+        浦安市の
         <a
           href="https://www.city.urayasu.lg.jp/kodomo/gakko/kyushoku/1016584.html"
           target="_blank"
           rel="noopener noreferrer"
           className="font-bold underline decoration-stone-400 underline-offset-2 hover:text-orange-600"
         >
-          公式の献立表
+          公式献立表
         </a>
-        をご確認ください。アレルギー等の重要な情報は必ず公式の献立表でご確認ください。
+        をAIで読み取り、参考メモを添えて表示しています（献立は変更される場合があります）。アレルギー確認は必ず学校・市配布の公式資料（食品材料一覧表等）をご確認ください。
       </p>
       <p className="text-[11px] font-medium text-stone-600">
-        保護者が運営する、浦安市の非公式アプリです。
+        保護者が運営する浦安市の非公式アプリです（市・学校へのお問い合わせはご遠慮ください）。
       </p>
       {/* 調理場別・案内ページ・月別アーカイブへの導線。ユーザーの入口であると同時に、クローラーの巡回経路にもなる */}
       <nav aria-label="サイト案内リンク" className="space-y-1.5 text-[11px]">

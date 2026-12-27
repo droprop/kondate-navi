@@ -5,10 +5,22 @@ interface MenuDetailCardProps {
   menu: DailyMenu;
   /** 'today': メイン画面の今日の献立表示 / 'preview': 初回ガイド内の献立例表示 */
   variant?: 'today' | 'preview';
+  /** 表示日が今日・明日・それ以外かの文脈 */
+  dayContext?: 'today' | 'tomorrow' | 'other';
 }
 
-export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCardProps) {
+export default function MenuDetailCard({
+  menu,
+  variant = 'today',
+  dayContext = 'today',
+}: MenuDetailCardProps) {
   const isPreview = variant === 'preview';
+  const dayPrefix =
+    isPreview || dayContext === 'today'
+      ? '今日は'
+      : dayContext === 'tomorrow'
+      ? '明日は'
+      : 'この日は';
   const sortedItems = sortMenuItems(menu.menu_items);
 
   const nutritionItems = [
@@ -44,14 +56,14 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
           <span className={`text-xl ${isPreview ? '' : 'chopstick-bounce'}`}>🥢</span>
           {/* 白×オレンジは AA 通常基準(4.5)に届かないため、文字を大きくして実際の可読性を確保する */}
           <span className={`font-bold tracking-wide ${isPreview ? 'text-sm sm:text-base' : 'text-base'}`}>
-            今日はおはしを持っていこう！
+            {dayPrefix}おはしを持っていこう！
           </span>
         </div>
       ) : (
         <div className="bg-stone-100 text-stone-600 rounded-2xl py-[9px] px-4 flex items-center justify-center gap-2.5 border border-stone-200/50">
           <span className="text-xl">🥄</span>
           <span className={`font-bold tracking-wide ${isPreview ? 'text-sm sm:text-base' : 'text-base'}`}>
-            今日はおはしいらないよ（スプーン等）
+            {dayPrefix}おはしいらないよ（スプーン等）
           </span>
         </div>
       )}
@@ -76,7 +88,7 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
           </span>
           {isPreview && (
             <span className="text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full">
-              ★は主菜・メイン
+              オレンジ枠が主菜・メイン
             </span>
           )}
         </div>
@@ -110,7 +122,7 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
                       : `flex items-center justify-center shrink-0 shadow-sm ${
                           isMain
                             ? 'w-9 h-9 rounded-2xl text-lg bg-white ring-2 ring-orange-200 shadow-orange-100'
-                            : 'w-8 h-8 rounded-xl text-base bg-stone-50 border border-stone-100 ml-0.5 grayscale-[0.2]'
+                            : 'w-8 h-8 rounded-xl text-base bg-stone-50 border border-stone-100 mx-0.5 grayscale-[0.2]'
                         }`
                   }
                 >
@@ -167,9 +179,14 @@ export default function MenuDetailCard({ menu, variant = 'today' }: MenuDetailCa
               : 'rounded-3xl bg-gradient-to-br from-orange-50/75 via-amber-50/50 to-orange-50/40 border border-orange-200/60 shadow-sm px-4 py-3.5 space-y-1.5'
           }
         >
-          <div className="inline-flex items-center gap-1.5 bg-white/90 text-orange-700 border border-orange-200/70 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-            <MessageCircle size={13} aria-hidden="true" />
-            <span>きょうのひとこと</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 bg-white/90 text-orange-700 border border-orange-200/70 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <MessageCircle size={13} aria-hidden="true" />
+              <span>きょうのひとこと</span>
+            </div>
+            <span className="text-[10px] font-medium text-stone-500 shrink-0">
+              AI参考メモ
+            </span>
           </div>
           <p className="text-[13px] text-stone-800 font-medium leading-[1.7] px-0.5">
             {menu.comment}

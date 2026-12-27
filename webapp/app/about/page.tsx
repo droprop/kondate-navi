@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ChevronLeft, UtensilsCrossed } from 'lucide-react';
 import { FACILITIES } from '../lib/archive';
 import { SITE_URL, SITE_NAME, buildPageSocialMeta, PAGE_IMAGE_SCHEMA } from '../site';
+import SiteFooter from '../components/SiteFooter';
 
 /**
  * アプリ本体（/）はクライアント側で献立を取得するため、静的HTMLには本文がほとんど含まれない。
@@ -37,11 +38,11 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'アレルギーの情報は確認できますか？',
-    a: 'このアプリが表示しているのは、献立名・三色食品群の食材・栄養価のみです。アレルギー表示には対応していません。食物アレルギーに関わる情報は、必ず学校または浦安市が配布する公式の資料でご確認ください。',
+    a: 'このアプリが表示しているのは、献立名・三色食品群の食材・栄養価と、AIが作成した参考メモ（「きょうのひとこと」）です。アレルギー表示には対応していません。食物アレルギーに関わる情報は、必ず学校または浦安市が配布する「食品材料一覧表」等の公式資料でご確認ください。',
   },
   {
     q: '公式の献立表との違いは何ですか？',
-    a: '掲載している内容は浦安市が公開している献立予定表と同じものですが、AIによる読み取りを経ているため、誤りが含まれる可能性があります。表示内容はあくまで参考としてご利用いただき、正確な情報は公式の献立表をご確認ください。',
+    a: '献立名・食材・栄養価は浦安市が公開している献立予定表を出典としていますが、AIによる読み取りを経ているため誤りが含まれる可能性があります。また「きょうのひとこと」は市や学校の公式コメントではなく、AIが生成した非公式の参考メモです。正確な情報は必ず公式の献立表をご確認ください。',
   },
   {
     q: '通信できない場所でも見られますか？',
@@ -117,7 +118,7 @@ export default function AboutPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <header className="bg-white/95 backdrop-blur-md border-b border-stone-100 px-4 py-3 sticky top-0 z-30 shadow-sm">
+      <header className="bg-white/95 backdrop-blur-md border-b border-stone-100 px-4 py-2.5 sticky top-0 z-30 shadow-sm">
         <div className="max-w-md mx-auto flex items-center gap-2">
           <Link
             href="/"
@@ -204,7 +205,7 @@ export default function AboutPage() {
             読み取った内容は、公開する前に自動で検証しています。日付と曜日が実際の暦と一致しているか、献立が空になっている日がないか、同じ日付が重複していないか、栄養価が現実的な範囲に収まっているか、といった点を機械的に確認し、問題が見つかった場合は公開を中止する仕組みにしています。
           </p>
           <p>
-            ただし、この仕組みは誤りをゼロにするものではありません。読み取りの誤りや、公開後の献立変更が反映されていない可能性があります。表示内容は参考としてご利用いただき、アレルギーへの対応など重要な判断が必要な場面では、必ず学校または浦安市が配布する公式の資料をご確認ください。
+            ただし、この仕組みは誤りをゼロにするものではありません。読み取りの誤りや、公開後の献立変更が反映されていない可能性があります。「きょうのひとこと」も市や学校の公式コメントではなくAIが作成した参考メモです。表示内容は参考としてご利用いただき、アレルギーへの対応など重要な判断が必要な場面では、必ず学校または浦安市が配布する「食品材料一覧表」等の公式資料をご確認ください。
           </p>
         </Card>
 
@@ -233,6 +234,7 @@ export default function AboutPage() {
           </Link>
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }

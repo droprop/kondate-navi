@@ -59,8 +59,15 @@ NUTRITION_BOUNDS = {
     "fat_g": (3, 70),
 }
 
-# 一言コメントの妥当文字数レンジとNG表現（硬いレポート語・説教口調・記号）
+# 一言コメントの妥当文字数レンジ・安全系NG表現（ERROR）・文体NG表現（WARNING）
 COMMENT_LENGTH_BOUNDS = (25, 56)
+COMMENT_SAFETY_NG_TERMS = [
+    "不使用",
+    "アレルギー",
+    "除去",
+    "骨まで食べ",
+    "丸ごと食べ",
+]
 COMMENT_NG_TERMS = [
     "脂質",
     "塩分",
@@ -68,7 +75,11 @@ COMMENT_NG_TERMS = [
     "栄養バランス",
     "和洋折衷",
     "調理法",
+    "昼食",
+    "夕食",
+    "豊富",
     "しましょう",
+    "意識して",
     "気をつけて",
     "心がけて",
     "バランスよく食べ",
@@ -200,6 +211,9 @@ def validate_month_file(path: Path) -> Report:
                     c_lo, c_hi = COMMENT_LENGTH_BOUNDS
                     if not (c_lo <= c_len <= c_hi):
                         rep.warn(f"{tag}: comment の文字数({c_len}文字)が推奨レンジ [{c_lo}, {c_hi}] 外です: {c_str}")
+                    for ng in COMMENT_SAFETY_NG_TERMS:
+                        if ng in c_str:
+                            rep.error(f"{tag}: comment に安全系NG表現『{ng}』が含まれています: {c_str}")
                     for ng in COMMENT_NG_TERMS:
                         if ng in c_str:
                             rep.warn(f"{tag}: comment にNG表現『{ng}』が含まれています: {c_str}")

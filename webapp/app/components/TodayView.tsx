@@ -1,16 +1,28 @@
 'use client';
 
 import { useRef } from 'react';
-import { ChevronLeft, ChevronRight, UtensilsCrossed } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RefreshCw, UtensilsCrossed, WifiOff } from 'lucide-react';
 import { DailyMenu } from '../lib/menu';
 import MenuDetailCard from './MenuDetailCard';
 
+interface NextSchoolLunch {
+  year: number;
+  month: number;
+  date: number;
+  dayOfWeek: string;
+}
+
 interface TodayViewProps {
   currentDate: Date;
+  today: Date;
   isMounted?: boolean;
   displayMenu: DailyMenu | undefined;
   selectedSchool: string;
   loading?: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
+  nextSchoolLunch?: NextSchoolLunch | null;
+  onJumpToDate?: (year: number, month: number, date: number) => void;
   onPrevDay: () => void;
   onNextDay: () => void;
 }
@@ -19,10 +31,15 @@ const WEEKDAY_LABELS = ['日', '月', '火', '水', '木', '金', '土'] as cons
 
 export default function TodayView({
   currentDate,
+  today,
   isMounted = true,
   displayMenu,
   selectedSchool,
   loading = false,
+  isError = false,
+  onRetry,
+  nextSchoolLunch = null,
+  onJumpToDate,
   onPrevDay,
   onNextDay,
 }: TodayViewProps) {
@@ -102,6 +119,27 @@ export default function TodayView({
   };
 
   const dayOfWeek = currentDate.getDay();
+  const currentUtc = Date.UTC(
+    currentDate.getFullYear(),
+    currentDate.getMonth(),
+    currentDate.getDate()
+  );
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const dayDiff = Math.round((currentUtc - todayUtc) / 86_400_000);
+  const dayContext: 'today' | 'tomorrow' | 'other' = isMounted
+    ? dayDiff === 0
+      ? 'today'
+      : dayDiff === 1
+      ? 'tomorrow'
+      : 'other'
+    : 'today';
+  const relativeLabel = isMounted
+    ? dayDiff === 0
+      ? '今日'
+      : dayDiff === 1
+      ? '明日'
+      : null
+    : null;
 
   return (
     <div className="space-y-3.5">
@@ -119,11 +157,18 @@ export default function TodayView({
           key={isMounted ? 'client' : 'server'}
           className="text-center flex flex-col items-center"
         >
-          <div
-            suppressHydrationWarning
-            className="font-en text-[10px] font-black text-stone-500 uppercase tracking-widest leading-none mb-1"
-          >
-            {currentDate.getFullYear()} / {currentDate.getMonth() + 1}
+          <div className="flex items-center justify-center gap-1.5 mb-1">
+            <div
+              suppressHydrationWarning
+              className="font-en text-[11px] font-black text-stone-500 uppercase tracking-widest leading-none"
+            >
+              {currentDate.getFullYear()} / {currentDate.getMonth() + 1}
+            </div>
+            {relativeLabel && (
+              <span className="text-[10px] font-bold px-1.5 py-px rounded-full leading-tight bg-orange-100 text-orange-700">
+                {relativeLabel}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <div className="flex items-baseline gap-0.5">
@@ -170,7 +215,12 @@ export default function TodayView({
           className="touch-pan-y"
         >
           {displayMenu ? (
-            <MenuDetailCard key={displayMenu.date_id} menu={displayMenu} variant="today" />
+            <MenuDetailCard
+              key={displayMenu.date_id}
+              menu={displayMenu}
+              variant="today"
+              dayContext={dayContext}
+            />
           ) : loading ? (
             <div className="space-y-4" aria-busy="true" aria-label="献立データを読み込み中">
               <div className="h-11 bg-stone-100 rounded-2xl animate-pulse" />
@@ -178,13 +228,52 @@ export default function TodayView({
               <div className="h-16 bg-stone-100 rounded-2xl animate-pulse" />
               <div className="h-40 bg-stone-100 rounded-3xl animate-pulse" />
             </div>
+          ) : isError ? (
+            <div className="py-16 px-4 text-center text-stone-600 flex flex-col items-center justify-center space-y-4">
+              <WifiOff size={44} className="text-stone-400" />
+              <div className="space-y-1">
+                <p className="font-bold text-sm">献立データを読み込めませんでした</p>
+                <p className="text-xs text-stone-500 leading-relaxed">
+                  通信環境をご確認のうえ、もう一度お試しください
+                </p>
+              </div>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-stone-200 shadow-sm text-xs font-bold text-stone-700 hover:text-orange-600 hover:border-orange-200 active:scale-95 transition"
+                >
+                  <RefreshCw size={14} aria-hidden="true" />
+                  <span>もう一度読み込む</span>
+                </button>
+              )}
+            </div>
           ) : (
-            <div className="py-20 text-center text-stone-500 flex flex-col items-center justify-center space-y-4">
+            <div className="py-16 px-4 text-center text-stone-500 flex flex-col items-center justify-center space-y-4">
               <UtensilsCrossed size={48} className="text-stone-400" />
               <p className="font-bold text-sm">
                 この日は給食がありません<br />
                 <span className="text-xs font-normal mt-1 block">（または献立未登録）</span>
               </p>
+              {nextSchoolLunch && onJumpToDate && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onJumpToDate(
+                      nextSchoolLunch.year,
+                      nextSchoolLunch.month,
+                      nextSchoolLunch.date
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-4 py-2.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 shadow-sm text-xs font-bold hover:bg-orange-100 active:scale-95 transition"
+                >
+                  <span>
+                    次の給食日を見る（{nextSchoolLunch.month}月{nextSchoolLunch.date}日{' '}
+                    {nextSchoolLunch.dayOfWeek}）
+                  </span>
+                  <ChevronRight size={14} aria-hidden="true" />
+                </button>
+              )}
             </div>
           )}
         </div>
