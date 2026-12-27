@@ -3,7 +3,7 @@ import { MessageSquare } from 'lucide-react';
 
 export default function SiteFooter() {
   return (
-    <footer className="max-w-md mx-auto pt-4 pb-6 px-4 text-center space-y-3 border-t border-stone-200">
+    <footer className="max-w-md mx-auto pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] px-4 text-center space-y-3 border-t border-stone-200">
       {/*
         免責と「非公式」の明示は打消し表示にあたるため、ページ内の他の補助テキスト
         （曜日ラベル・栄養ラベル等の 11px / stone-500）より小さくも薄くもしないこと。

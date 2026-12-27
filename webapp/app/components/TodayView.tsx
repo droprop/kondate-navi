@@ -23,6 +23,10 @@ interface TodayViewProps {
   onRetry?: () => void;
   nextSchoolLunch?: NextSchoolLunch | null;
   onJumpToDate?: (year: number, month: number, date: number) => void;
+  favoritesEnabled?: boolean;
+  favoriteKeys?: Set<string>;
+  favoriteCount?: number;
+  onToggleFavorite?: (item: string) => void;
   onPrevDay: () => void;
   onNextDay: () => void;
 }
@@ -40,6 +44,10 @@ export default function TodayView({
   onRetry,
   nextSchoolLunch = null,
   onJumpToDate,
+  favoritesEnabled = false,
+  favoriteKeys,
+  favoriteCount = 0,
+  onToggleFavorite,
   onPrevDay,
   onNextDay,
 }: TodayViewProps) {
@@ -220,6 +228,10 @@ export default function TodayView({
               menu={displayMenu}
               variant="today"
               dayContext={dayContext}
+              favoritesEnabled={favoritesEnabled}
+              favoriteKeys={favoriteKeys}
+              favoriteCount={favoriteCount}
+              onToggleFavorite={onToggleFavorite}
             />
           ) : loading ? (
             <div className="space-y-4" aria-busy="true" aria-label="献立データを読み込み中">

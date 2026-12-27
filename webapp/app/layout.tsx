@@ -25,6 +25,7 @@ function getMenuOrigin(): string | null {
 
 export const viewport: Viewport = {
   themeColor: [{ color: "#f97316" }],
+  viewportFit: "cover",
 };
 
 const ROOT_TITLE = "浦安市の給食献立（PDF不要）今日・今月のお箸とメニュー｜こんだてボード";

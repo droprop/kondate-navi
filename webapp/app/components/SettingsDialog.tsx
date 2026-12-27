@@ -1,7 +1,8 @@
 'use client';
 
-import { ChevronDown, School } from 'lucide-react';
+import { ChevronDown, Heart, School, X } from 'lucide-react';
 import { SCHOOL_CATEGORIES } from '../lib/schools';
+import { type FavoriteMenuItem } from '../lib/favorites';
 import { useModalDialog } from '../lib/useModalDialog';
 
 interface SettingsDialogProps {
@@ -9,6 +10,9 @@ interface SettingsDialogProps {
   onClose: () => void;
   selectedSchool: string;
   onSelectSchool: (name: string) => void;
+  favoritesEnabled?: boolean;
+  favorites?: FavoriteMenuItem[];
+  onRemoveFavorite?: (key: string) => void;
 }
 
 export default function SettingsDialog({
@@ -16,6 +20,9 @@ export default function SettingsDialog({
   onClose,
   selectedSchool,
   onSelectSchool,
+  favoritesEnabled = false,
+  favorites = [],
+  onRemoveFavorite,
 }: SettingsDialogProps) {
   const { ref, handleLightDismiss } = useModalDialog(isOpen);
 
@@ -26,7 +33,7 @@ export default function SettingsDialog({
       aria-labelledby="settings-dialog-title"
       onClose={onClose}
       onClick={handleLightDismiss}
-      className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white rounded-t-[3.5rem] z-50 pt-5 pb-6 px-4 sm:px-8 sm:pt-6 sm:pb-8 shadow-[0_-20px_40px_-15px_rgba(0,0,0,0.1)] border-t border-stone-100 max-h-[85vh] flex-col open:flex"
+      className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white rounded-t-[3.5rem] z-50 pt-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] px-4 sm:px-8 sm:pt-6 sm:pb-[calc(2rem+env(safe-area-inset-bottom))] shadow-[0_-20px_40px_-15px_rgba(0,0,0,0.1)] border-t border-stone-100 max-h-[85vh] flex-col open:flex"
     >
       <button
         type="button"
@@ -79,6 +86,49 @@ export default function SettingsDialog({
               </div>
             );
           })}
+
+          {favoritesEnabled && (
+            <div className="space-y-2.5 pt-2 border-t border-stone-100">
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-2">
+                  <Heart size={15} className="text-rose-500 fill-rose-500" aria-hidden="true" />
+                  <h3 className="text-sm font-bold text-stone-600 tracking-wide">
+                    お気に入りメニュー
+                  </h3>
+                </div>
+                <span className="text-[11px] font-bold text-stone-400">
+                  {favorites.length}件
+                </span>
+              </div>
+              {favorites.length === 0 ? (
+                <p className="text-xs text-stone-500 leading-relaxed px-1">
+                  献立画面で料理をタップすると登録できます。次に出る日にハートが付きます。
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5 px-0.5">
+                  {favorites.map((fav) => (
+                    <span
+                      key={fav.key}
+                      className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-full bg-rose-50/80 border border-rose-100 text-xs font-bold text-stone-700"
+                    >
+                      <span aria-hidden="true">{fav.emoji}</span>
+                      <span>{fav.label}</span>
+                      {onRemoveFavorite && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveFavorite(fav.key)}
+                          aria-label={`${fav.label}をお気に入りから削除`}
+                          className="p-0.5 rounded-full text-stone-400 hover:text-rose-600 hover:bg-white transition"
+                        >
+                          <X size={13} aria-hidden="true" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex justify-center shrink-0 pt-2 pb-0">

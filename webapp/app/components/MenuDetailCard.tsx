@@ -1,5 +1,6 @@
-import { MessageCircle, UtensilsCrossed } from 'lucide-react';
+import { Heart, MessageCircle, UtensilsCrossed } from 'lucide-react';
 import { DailyMenu, sortMenuItems, parseMenuItem } from '../lib/menu';
+import { normalizeMenuKey } from '../lib/favorites';
 
 interface MenuDetailCardProps {
   menu: DailyMenu;
@@ -7,14 +8,24 @@ interface MenuDetailCardProps {
   variant?: 'today' | 'preview';
   /** 表示日が今日・明日・それ以外かの文脈 */
   dayContext?: 'today' | 'tomorrow' | 'other';
+  /** PWA起動時のみ有効にするお気に入り機能 */
+  favoritesEnabled?: boolean;
+  favoriteKeys?: Set<string>;
+  favoriteCount?: number;
+  onToggleFavorite?: (item: string) => void;
 }
 
 export default function MenuDetailCard({
   menu,
   variant = 'today',
   dayContext = 'today',
+  favoritesEnabled = false,
+  favoriteKeys,
+  favoriteCount = 0,
+  onToggleFavorite,
 }: MenuDetailCardProps) {
   const isPreview = variant === 'preview';
+  const canFavorite = !isPreview && favoritesEnabled && Boolean(onToggleFavorite);
   const dayPrefix =
     isPreview || dayContext === 'today'
       ? '今日は'
@@ -22,6 +33,14 @@ export default function MenuDetailCard({
       ? '明日は'
       : 'この日は';
   const sortedItems = sortMenuItems(menu.menu_items);
+  const parsedItems = sortedItems.map((item) => ({
+    raw: item,
+    ...parseMenuItem(item),
+  }));
+  const hasFavoriteToday =
+    canFavorite &&
+    Boolean(favoriteKeys && favoriteKeys.size > 0) &&
+    parsedItems.some((p) => favoriteKeys!.has(normalizeMenuKey(p.name)));
 
   const nutritionItems = [
     { label: 'エネルギー', val: menu.nutrition?.energy_kcal, unit: 'kcal', color: 'text-orange-500' },
@@ -86,28 +105,26 @@ export default function MenuDetailCard({
           <span className="text-[11px] font-bold text-stone-500 tracking-widest">
             きょうのこんだて
           </span>
-          {isPreview && (
+          {isPreview ? (
             <span className="text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full">
               オレンジ枠が主菜・メイン
             </span>
-          )}
+          ) : hasFavoriteToday ? (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-500 bg-rose-50 border border-rose-100 px-2 py-0.5 rounded-full">
+              <Heart size={10} className="fill-rose-500" aria-hidden="true" />
+              <span>お気に入りあり</span>
+            </span>
+          ) : canFavorite && favoriteCount === 0 ? (
+            <span className="text-[10px] font-medium text-stone-400">
+              料理タップでお気に入り
+            </span>
+          ) : null}
         </div>
         <ul className={isPreview ? 'divide-y divide-stone-100/80' : 'divide-y divide-stone-50'}>
-          {sortedItems.map((item, i) => {
-            const { isMain, emoji, name } = parseMenuItem(item);
-            return (
-              <li
-                key={`${item}-${i}`}
-                className={`flex items-center relative ${
-                  isPreview
-                    ? `py-2.5 px-4 gap-3.5 ${isMain ? 'bg-gradient-to-r from-orange-50/80 to-white' : 'bg-white'}`
-                    : `px-4 gap-3.5 transition ${
-                        isMain
-                          ? 'py-2 bg-gradient-to-r from-orange-50/80 to-white'
-                          : 'py-1.5 active:bg-stone-50'
-                      }`
-                }`}
-              >
+          {parsedItems.map(({ raw: item, isMain, emoji, name }, i) => {
+            const isFav = canFavorite && Boolean(favoriteKeys?.has(normalizeMenuKey(name)));
+            const rowInner = (
+              <>
                 {isMain && (
                   <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-400 to-amber-300" />
                 )}
@@ -129,7 +146,7 @@ export default function MenuDetailCard({
                   {emoji}
                 </div>
                 <span
-                  className={`leading-snug ${isPreview ? 'text-sm sm:text-base' : 'text-base'} ${
+                  className={`leading-snug flex-1 min-w-0 ${isPreview ? 'text-sm sm:text-base' : 'text-base'} ${
                     isMain
                       ? 'text-stone-900 font-bold tracking-tight'
                       : 'text-stone-700 font-medium'
@@ -137,6 +154,52 @@ export default function MenuDetailCard({
                 >
                   {name}
                 </span>
+                {isFav && (
+                  <span className="ml-auto pl-2 shrink-0 flex items-center">
+                    <Heart
+                      size={16}
+                      className="text-rose-500 fill-rose-500 favorite-pop"
+                      aria-hidden="true"
+                    />
+                    <span className="sr-only">お気に入り登録済み</span>
+                  </span>
+                )}
+              </>
+            );
+
+            if (canFavorite) {
+              return (
+                <li key={`${item}-${i}`}>
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite?.(item)}
+                    aria-pressed={isFav}
+                    className={`w-full flex items-center text-left relative px-4 gap-3.5 transition ${
+                      isMain
+                        ? 'py-2 bg-gradient-to-r from-orange-50/80 to-white active:from-orange-100/70'
+                        : 'py-1.5 active:bg-stone-50'
+                    }`}
+                  >
+                    {rowInner}
+                  </button>
+                </li>
+              );
+            }
+
+            return (
+              <li
+                key={`${item}-${i}`}
+                className={`flex items-center relative ${
+                  isPreview
+                    ? `py-2.5 px-4 gap-3.5 ${isMain ? 'bg-gradient-to-r from-orange-50/80 to-white' : 'bg-white'}`
+                    : `px-4 gap-3.5 transition ${
+                        isMain
+                          ? 'py-2 bg-gradient-to-r from-orange-50/80 to-white'
+                          : 'py-1.5 active:bg-stone-50'
+                      }`
+                }`}
+              >
+                {rowInner}
               </li>
             );
           })}

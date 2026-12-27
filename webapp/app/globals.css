@@ -62,6 +62,22 @@ html, body, .custom-scrollbar {
   }
 }
 
+/* お気に入り登録時の1回ポップアニメーション */
+@keyframes favorite-pop {
+  0% { transform: scale(0.7); }
+  60% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+.favorite-pop {
+  animation: favorite-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .favorite-pop {
+    animation: none;
+  }
+}
+
 /* View Transitions animations（デフォルトは軽快なクロスフェード、前後移動時のみ方向別スライド） */
 ::view-transition-old(root) {
   animation: 90ms cubic-bezier(0.4, 0, 1, 1) both fade-out;

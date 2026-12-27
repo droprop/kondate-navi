@@ -5,12 +5,12 @@
  * - 献立JSON (/data/*.json) はアプリ側の localStorage キャッシュ（SWR方式）に任せ、SWでは触らない
  * - キャッシュ戦略を変えたら CACHE_VERSION を上げること（古いキャッシュは activate 時に削除される）
  */
-const CACHE_VERSION = 'kondate-shell-v7';
+const CACHE_VERSION = 'kondate-shell-v8';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_VERSION)
-      .then((cache) => cache.addAll(['/']))
+      .then((cache) => cache.addAll(['/', '/manifest.json', '/icon-192x192.png']))
       .then(() => self.skipWaiting())
   );
 });
@@ -91,7 +91,7 @@ self.addEventListener('fetch', (event) => {
         return cached;
       }
 
-      return networkPromise;
+      return networkPromise.catch(() => Response.error());
     })
   );
 });

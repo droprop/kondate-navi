@@ -16,12 +16,18 @@ import {
 
 import { SCHOOL_CATEGORIES, SCHOOL_MAPPING } from '../lib/schools';
 import type { MonthKey } from '../lib/archive';
-import type { DailyMenu } from '../lib/menu';
+import { type DailyMenu, parseMenuItem } from '../lib/menu';
+import {
+  type FavoriteMenuItem,
+  loadFavorites,
+  normalizeMenuKey,
+  saveFavorites,
+} from '../lib/favorites';
 import MenuDetailCard from './MenuDetailCard';
 import TodayView from './TodayView';
 import MonthListView from './MonthListView';
 import SettingsDialog from './SettingsDialog';
-import InstallDialog from './InstallDialog';
+import InstallDialog, { type InstallEnv } from './InstallDialog';
 import SiteFooter from './SiteFooter';
 
 export interface FacilitySample {
@@ -48,16 +54,23 @@ interface HomeClientProps {
 const SWR_PREFIX = 'swr_menu_';
 const MAX_CACHED_MONTHS = 18;
 const EMPTY_MENUS: DailyMenu[] = [];
+const EMPTY_FAVORITES: FavoriteMenuItem[] = [];
 
 const emptySubscribe = () => () => {};
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
 
 interface ClientBootstrap {
   mounted: boolean;
   school: string;
   cacheKey: string;
   cachedMenus: DailyMenu[] | null;
+  favorites: FavoriteMenuItem[];
   isStandalone: boolean;
-  deviceOS: 'ios' | 'android' | 'other';
+  installEnv: InstallEnv;
 }
 
 const SERVER_BOOTSTRAP: ClientBootstrap = {
@@ -65,13 +78,30 @@ const SERVER_BOOTSTRAP: ClientBootstrap = {
   school: '',
   cacheKey: '',
   cachedMenus: null,
+  favorites: EMPTY_FAVORITES,
   isStandalone: true,
-  deviceOS: 'other',
+  installEnv: 'desktop',
 };
 
 let lastBootstrapSig = '';
 let lastBootstrapSnap: ClientBootstrap = SERVER_BOOTSTRAP;
 let sessionHashSchool = '';
+
+function detectInstallEnv(): InstallEnv {
+  const ua = window.navigator.userAgent.toLowerCase();
+  const isIOS =
+    /iphone|ipad|ipod/.test(ua) ||
+    (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+  const isAndroid = /android/.test(ua);
+  const isInApp = /\bline\/|instagram|fban|fbav|fb_iab|twitter|yjapp/.test(ua);
+
+  if (isInApp && isIOS) return 'in-app-ios';
+  if (isInApp && isAndroid) return 'in-app-android';
+  if (isIOS && /crios|edgios|fxios/.test(ua)) return 'ios-chrome';
+  if (isIOS) return 'ios-safari';
+  if (isAndroid) return 'android';
+  return 'desktop';
+}
 
 function getClientBootstrap(): ClientBootstrap {
   const hash = window.location.hash;
@@ -119,12 +149,8 @@ function getClientBootstrap(): ClientBootstrap {
   const isStandalone =
     window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true;
 
-  const ua = window.navigator.userAgent.toLowerCase();
-  const deviceOS: 'ios' | 'android' | 'other' = /iphone|ipad|ipod/.test(ua)
-    ? 'ios'
-    : /android/.test(ua)
-    ? 'android'
-    : 'other';
+  const installEnv = detectInstallEnv();
+  const favorites = isStandalone ? loadFavorites() : EMPTY_FAVORITES;
 
   lastBootstrapSig = sig;
   lastBootstrapSnap = {
@@ -132,8 +158,9 @@ function getClientBootstrap(): ClientBootstrap {
     school,
     cacheKey,
     cachedMenus,
+    favorites,
     isStandalone,
-    deviceOS,
+    installEnv,
   };
   return lastBootstrapSnap;
 }
@@ -293,18 +320,30 @@ export default function HomeClient({
   const [menusCache, setMenusCache] = useState<Record<string, DailyMenu[]>>({});
   const [failedMonths, setFailedMonths] = useState<Record<string, boolean>>({});
   const [userSelectedSchool, setUserSelectedSchool] = useState<string | null>(null);
+  const [userFavorites, setUserFavorites] = useState<FavoriteMenuItem[] | null>(null);
   const [isSettingOpen, setIsSettingOpen] = useState(false);
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [todayDate, setTodayDate] = useState(() => new Date());
   const [reloadTick, setReloadTick] = useState(0);
   const [viewMode, setViewMode] = useState<'today' | 'calendar'>('today');
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [installedInSession, setInstalledInSession] = useState(false);
+  const [isInstalling, setIsInstalling] = useState(false);
   const [previewFacilityIdx, setPreviewFacilityIdx] = useState(0);
 
   const selectedSchool = userSelectedSchool ?? bootstrap.school;
   const isMounted = bootstrap.mounted;
   const isStandalone = bootstrap.isStandalone;
-  const deviceOS = bootstrap.deviceOS;
+  const installEnv = bootstrap.installEnv;
+  const favoritesEnabled = isMounted && isStandalone;
+  const favorites = userFavorites ?? bootstrap.favorites;
+  const favoriteKeys = useMemo(() => new Set(favorites.map((f) => f.key)), [favorites]);
+  const showInstallButton =
+    !isStandalone &&
+    !installedInSession &&
+    (installEnv !== 'desktop' || Boolean(deferredInstallPrompt));
 
   // このセッション内でネットワーク再検証済みの月キー（通信エラー時は登録せず再訪時に再試行可能にする）
   const fetchedMonthsRef = useRef<Set<string>>(new Set());
@@ -361,8 +400,24 @@ export default function HomeClient({
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Android Chrome 等でのネイティブPWAインストールプロンプトを捕捉
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const handleAppInstalled = () => {
+      setInstalledInSession(true);
+      setDeferredInstallPrompt(null);
+      setIsInstallModalOpen(false);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
 
@@ -727,6 +782,55 @@ export default function HomeClient({
     });
   }, []);
 
+  const handleToggleFavorite = useCallback(
+    (item: string) => {
+      if (!favoritesEnabled) return;
+      const { emoji, name } = parseMenuItem(item);
+      const key = normalizeMenuKey(name);
+      if (!key) return;
+      setUserFavorites((prev) => {
+        const base = prev ?? bootstrap.favorites;
+        const exists = base.some((f) => f.key === key);
+        const next = exists
+          ? base.filter((f) => f.key !== key)
+          : [{ key, label: name, emoji, addedAt: Date.now() }, ...base];
+        saveFavorites(next);
+        return next;
+      });
+    },
+    [favoritesEnabled, bootstrap.favorites]
+  );
+
+  const handleRemoveFavorite = useCallback(
+    (key: string) => {
+      setUserFavorites((prev) => {
+        const base = prev ?? bootstrap.favorites;
+        const next = base.filter((f) => f.key !== key);
+        saveFavorites(next);
+        return next;
+      });
+    },
+    [bootstrap.favorites]
+  );
+
+  const handleNativeInstall = useCallback(async () => {
+    if (!deferredInstallPrompt) return;
+    setIsInstalling(true);
+    try {
+      await deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setInstalledInSession(true);
+        setIsInstallModalOpen(false);
+      }
+    } catch {
+      // キャンセル・未対応時は手動案内にフォールバック
+    } finally {
+      setDeferredInstallPrompt(null);
+      setIsInstalling(false);
+    }
+  }, [deferredInstallPrompt]);
+
   const closeSettings = useCallback(() => setIsSettingOpen(false), []);
   const closeInstall = useCallback(() => setIsInstallModalOpen(false), []);
 
@@ -745,7 +849,7 @@ export default function HomeClient({
             </h1>
           </div>
           <div className="flex items-center gap-2">
-            {!isStandalone && (
+            {showInstallButton && (
               <button
                 type="button"
                 onClick={() => setIsInstallModalOpen(true)}
@@ -840,6 +944,10 @@ export default function HomeClient({
             onRetry={handleRetryCurrentMonth}
             nextSchoolLunch={nextSchoolLunch}
             onJumpToDate={handleJumpToDate}
+            favoritesEnabled={favoritesEnabled}
+            favoriteKeys={favoritesEnabled ? favoriteKeys : undefined}
+            favoriteCount={favorites.length}
+            onToggleFavorite={handleToggleFavorite}
             onPrevDay={() => shiftDate(-1)}
             onNextDay={() => shiftDate(1)}
           />
@@ -852,6 +960,7 @@ export default function HomeClient({
             loading={isLoadingCurrentMonth}
             isError={isCurrentMonthError}
             onRetry={handleRetryCurrentMonth}
+            favoriteKeys={favoritesEnabled ? favoriteKeys : undefined}
             onPrevMonth={() => shiftMonth(-1)}
             onNextMonth={() => shiftMonth(1)}
             onSelectDate={handleSelectDateFromList}
@@ -1134,12 +1243,18 @@ export default function HomeClient({
         onClose={closeSettings}
         selectedSchool={selectedSchool}
         onSelectSchool={setUserSelectedSchool}
+        favoritesEnabled={favoritesEnabled}
+        favorites={favorites}
+        onRemoveFavorite={handleRemoveFavorite}
       />
 
       <InstallDialog
         isOpen={isInstallModalOpen}
         onClose={closeInstall}
-        deviceOS={deviceOS}
+        installEnv={installEnv}
+        canNativeInstall={Boolean(deferredInstallPrompt)}
+        isInstalling={isInstalling}
+        onNativeInstall={handleNativeInstall}
       />
     </div>
   );

@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Info, RefreshCw, School, WifiOff } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Heart, Info, RefreshCw, School, WifiOff } from 'lucide-react';
 import { DailyMenu, sortMenuItems, parseMenuItem } from '../lib/menu';
+import { normalizeMenuKey } from '../lib/favorites';
 
 interface MonthListViewProps {
   currentDate: Date;
@@ -12,6 +13,7 @@ interface MonthListViewProps {
   loading?: boolean;
   isError?: boolean;
   onRetry?: () => void;
+  favoriteKeys?: Set<string>;
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onSelectDate: (date: number) => void;
@@ -25,6 +27,7 @@ export default function MonthListView({
   loading = false,
   isError = false,
   onRetry,
+  favoriteKeys,
   onPrevMonth,
   onNextMonth,
   onSelectDate,
@@ -46,13 +49,18 @@ export default function MonthListView({
 
   const menuRows = useMemo(
     () =>
-      menus.map((m) => ({
-        menu: m,
-        summary: sortMenuItems(m.menu_items)
-          .map((item) => parseMenuItem(item).name)
-          .join(' / '),
-      })),
-    [menus]
+      menus.map((m) => {
+        const parsed = sortMenuItems(m.menu_items).map((item) => parseMenuItem(item).name);
+        const hasFavorite =
+          Boolean(favoriteKeys && favoriteKeys.size > 0) &&
+          parsed.some((name) => favoriteKeys!.has(normalizeMenuKey(name)));
+        return {
+          menu: m,
+          summary: parsed.join(' / '),
+          hasFavorite,
+        };
+      }),
+    [menus, favoriteKeys]
   );
 
   const focusRowRef = useRef<HTMLButtonElement>(null);
@@ -94,7 +102,7 @@ export default function MonthListView({
       {selectedSchool ? (
         <div className="grid gap-2">
           {menuRows.length > 0 ? (
-            menuRows.map(({ menu: m, summary }) => {
+            menuRows.map(({ menu: m, summary, hasFavorite }) => {
               const isToday = isCurrentMonth && m.date === todayDate;
               const isFocusTarget = focusDate === m.date;
               return (
@@ -135,7 +143,22 @@ export default function MonthListView({
                       {summary}
                     </div>
                   </div>
-                  {m.needs_chopsticks && <span className="text-xl drop-shadow-sm shrink-0">🥢</span>}
+                  {(hasFavorite || m.needs_chopsticks) && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {hasFavorite && (
+                        <Heart
+                          size={15}
+                          className="text-rose-500 fill-rose-500"
+                          aria-label="お気に入りメニューあり"
+                        />
+                      )}
+                      {m.needs_chopsticks && (
+                        <span className="text-xl drop-shadow-sm" aria-label="お箸が必要">
+                          🥢
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </button>
               );
             })
