@@ -201,6 +201,12 @@ function toDayKey(d: Date): string {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
+function formatHeaderSchoolName(school: string): string {
+  if (!school) return '学校を選択';
+  if (school === '浦安市内中学校すべて') return '市内中学校';
+  return school.replace(/小学校$/, '小');
+}
+
 function safeGetStorage(key: string): string | null {
   try {
     return localStorage.getItem(key);
@@ -837,41 +843,42 @@ export default function HomeClient({
   return (
     <div className="min-h-screen bg-[#FFFDF9] font-sans text-stone-800 pb-10 selection:bg-orange-200">
       {/* ヘッダー */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-stone-100 px-4 py-2.5 sticky top-0 z-30 shadow-sm">
-        <div className="max-w-md mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="bg-orange-100 p-1.5 rounded-lg text-orange-600">
+      <header className="bg-white/95 backdrop-blur-md border-b border-stone-100 px-3 sm:px-4 py-2.5 sticky top-0 z-30 shadow-sm">
+        <div className="max-w-md mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="bg-orange-100 p-1.5 rounded-lg text-orange-600 shrink-0">
               <UtensilsCrossed size={18} />
             </div>
-            <h1 className="text-base font-bold text-stone-700 tracking-tight flex items-center whitespace-nowrap">
+            <h1 className="text-[15px] sm:text-base font-bold text-stone-700 tracking-tight flex items-center whitespace-nowrap">
               <span className="sr-only">浦安市の給食献立 </span>
               こんだてボード
             </h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2 min-w-0">
             {showInstallButton && (
               <button
                 type="button"
                 onClick={() => setIsInstallModalOpen(true)}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-full transition-all bg-stone-100 text-stone-600 border border-stone-200 active:scale-95"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-full transition-all bg-stone-100 text-stone-600 border border-stone-200 active:scale-95 shrink-0"
               >
-                <Download size={14} className="text-orange-500 shrink-0" />
-                <span className="text-xs font-bold whitespace-nowrap">アプリ化</span>
+                <Download size={13} className="text-orange-500 shrink-0" />
+                <span className="text-[11px] sm:text-xs font-bold whitespace-nowrap">アプリ化</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => setIsSettingOpen(true)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-all ${
+              aria-label={selectedSchool ? `学校の設定（現在: ${selectedSchool}）` : '学校を選択'}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full transition-all min-w-0 ${
                 selectedSchool
                   ? 'bg-stone-100 text-stone-600'
                   : 'bg-orange-500 text-white shadow-lg shadow-orange-500/20 active:scale-95'
               }`}
             >
-              <span className="text-xs font-bold whitespace-nowrap max-w-[8rem] truncate">
-                {selectedSchool || '学校を選択'}
+              <span className="text-[11px] sm:text-xs font-bold whitespace-nowrap truncate">
+                {formatHeaderSchoolName(selectedSchool)}
               </span>
-              <Settings size={14} className="shrink-0" />
+              <Settings size={13} className="shrink-0" />
             </button>
           </div>
         </div>
