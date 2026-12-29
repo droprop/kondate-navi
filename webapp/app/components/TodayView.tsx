@@ -193,7 +193,7 @@ export default function TodayView({
                   ? 'text-red-600'
                   : dayOfWeek === 6
                   ? 'text-blue-600'
-                  : 'text-stone-800'
+                  : 'text-stone-600'
               }`}
             >
               {WEEKDAY_LABELS[dayOfWeek]}曜日

@@ -72,12 +72,7 @@ export default function MenuDetailCard({
       {/* お箸案内（白背景＋1px淡枠＋視認性の高い濃いオレンジ文字） */}
       {menu.needs_chopsticks ? (
         <div className="bg-white rounded-2xl py-2 px-3.5 flex items-center justify-center gap-2 border border-orange-200/90 shadow-sm">
-          <span
-            className="w-6 h-6 rounded-full bg-orange-50 border border-orange-200/70 flex items-center justify-center text-sm shrink-0"
-            aria-hidden="true"
-          >
-            🥢
-          </span>
+          <span className="text-base shrink-0" aria-hidden="true">🥢</span>
           <span
             className={`font-bold tracking-wide text-orange-700 leading-snug ${
               isPreview ? 'text-[13px]' : 'text-[13.5px] sm:text-sm'
