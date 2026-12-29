@@ -69,40 +69,32 @@ export default function MenuDetailCard({
 
   return (
     <div className="space-y-3.5">
-      {/* もちもの（お箸案内：主役の献立を邪魔しない淡色＋左アクセント帯） */}
+      {/* お箸案内（白背景＋1px淡枠＋視認性の高い濃いオレンジ文字） */}
       {menu.needs_chopsticks ? (
-        <div className="relative overflow-hidden bg-orange-50/95 rounded-2xl py-2 px-3.5 flex items-center justify-between gap-2 border border-orange-200/80 shadow-[0_1px_2px_rgba(249,115,22,0.06)]">
-          <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-orange-500" aria-hidden="true" />
-          <div className="flex items-center gap-2 pl-1 min-w-0">
-            <span className="text-base shrink-0" aria-hidden="true">🥢</span>
-            <span
-              className={`font-bold text-stone-800 leading-snug ${
-                isPreview ? 'text-[13px]' : 'text-[13px] sm:text-sm'
-              }`}
-            >
-              {dayPrefix}
-              <span className="text-orange-700">おはしを持っていこう</span>
-            </span>
-          </div>
-          <span className="text-[10px] font-bold text-orange-700 bg-white/90 border border-orange-200/80 px-2 py-0.5 rounded-full shrink-0">
-            もちもの
+        <div className="bg-white rounded-2xl py-2 px-3.5 flex items-center justify-center gap-2 border border-orange-200/90 shadow-sm">
+          <span
+            className="w-6 h-6 rounded-full bg-orange-50 border border-orange-200/70 flex items-center justify-center text-sm shrink-0"
+            aria-hidden="true"
+          >
+            🥢
+          </span>
+          <span
+            className={`font-bold tracking-wide text-orange-700 leading-snug ${
+              isPreview ? 'text-[13px]' : 'text-[13.5px] sm:text-sm'
+            }`}
+          >
+            {dayPrefix}おはしを持っていこう！
           </span>
         </div>
       ) : (
-        <div className="relative overflow-hidden bg-stone-50 rounded-2xl py-2 px-3.5 flex items-center justify-between gap-2 border border-stone-200/70">
-          <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-stone-300" aria-hidden="true" />
-          <div className="flex items-center gap-2 pl-1 min-w-0">
-            <span className="text-base shrink-0" aria-hidden="true">🥄</span>
-            <span
-              className={`font-semibold text-stone-600 leading-snug ${
-                isPreview ? 'text-[13px]' : 'text-[13px] sm:text-sm'
-              }`}
-            >
-              {dayPrefix}おはし不要（スプーン等）
-            </span>
-          </div>
-          <span className="text-[10px] font-bold text-stone-500 bg-white border border-stone-200/70 px-2 py-0.5 rounded-full shrink-0">
-            もちもの
+        <div className="bg-stone-100/85 text-stone-600 rounded-2xl py-2 px-3.5 flex items-center justify-center gap-2 border border-stone-200/70">
+          <span className="text-base shrink-0" aria-hidden="true">🥄</span>
+          <span
+            className={`font-bold tracking-wide leading-snug ${
+              isPreview ? 'text-[13px]' : 'text-[13px] sm:text-sm'
+            }`}
+          >
+            {dayPrefix}おはしいらないよ（スプーン等）
           </span>
         </div>
       )}
