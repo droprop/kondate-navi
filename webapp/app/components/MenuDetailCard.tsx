@@ -250,8 +250,8 @@ export default function MenuDetailCard({
         <div
           className={
             isPreview
-              ? 'rounded-2xl bg-gradient-to-br from-orange-50/75 via-amber-50/50 to-orange-50/40 border border-orange-200/60 px-3.5 py-3 space-y-1.5'
-              : 'rounded-3xl bg-gradient-to-br from-orange-50/75 via-amber-50/50 to-orange-50/40 border border-orange-200/60 shadow-sm px-4 py-3.5 space-y-1.5'
+              ? 'rounded-2xl bg-gradient-to-br from-orange-100/65 via-amber-100/40 to-orange-100/45 border border-orange-200/80 px-3.5 py-3 space-y-1.5'
+              : 'rounded-3xl bg-gradient-to-br from-orange-100/65 via-amber-100/40 to-orange-100/45 border border-orange-200/80 shadow-sm px-4 py-3.5 space-y-1.5'
           }
         >
           <div className="flex items-center justify-between gap-2">
