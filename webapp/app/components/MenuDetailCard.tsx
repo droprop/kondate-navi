@@ -69,20 +69,40 @@ export default function MenuDetailCard({
 
   return (
     <div className="space-y-3.5">
-      {/* お箸アラート */}
+      {/* もちもの（お箸案内：主役の献立を邪魔しない淡色＋左アクセント帯） */}
       {menu.needs_chopsticks ? (
-        <div className="bg-orange-500 text-white rounded-2xl py-[9px] px-4 flex items-center justify-center gap-2.5 shadow-md shadow-orange-500/20 ring-1 ring-white/20">
-          <span className={`text-xl ${isPreview ? '' : 'chopstick-bounce'}`}>🥢</span>
-          {/* 白×オレンジは AA 通常基準(4.5)に届かないため、文字を大きくして実際の可読性を確保する */}
-          <span className={`font-bold tracking-wide ${isPreview ? 'text-sm sm:text-base' : 'text-base'}`}>
-            {dayPrefix}おはしを持っていこう！
+        <div className="relative overflow-hidden bg-orange-50/95 rounded-2xl py-2 px-3.5 flex items-center justify-between gap-2 border border-orange-200/80 shadow-[0_1px_2px_rgba(249,115,22,0.06)]">
+          <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-orange-500" aria-hidden="true" />
+          <div className="flex items-center gap-2 pl-1 min-w-0">
+            <span className="text-base shrink-0" aria-hidden="true">🥢</span>
+            <span
+              className={`font-bold text-stone-800 leading-snug ${
+                isPreview ? 'text-[13px]' : 'text-[13px] sm:text-sm'
+              }`}
+            >
+              {dayPrefix}
+              <span className="text-orange-700">おはしを持っていこう</span>
+            </span>
+          </div>
+          <span className="text-[10px] font-bold text-orange-700 bg-white/90 border border-orange-200/80 px-2 py-0.5 rounded-full shrink-0">
+            もちもの
           </span>
         </div>
       ) : (
-        <div className="bg-stone-100 text-stone-600 rounded-2xl py-[9px] px-4 flex items-center justify-center gap-2.5 border border-stone-200/50">
-          <span className="text-xl">🥄</span>
-          <span className={`font-bold tracking-wide ${isPreview ? 'text-sm sm:text-base' : 'text-base'}`}>
-            {dayPrefix}おはしいらないよ（スプーン等）
+        <div className="relative overflow-hidden bg-stone-50 rounded-2xl py-2 px-3.5 flex items-center justify-between gap-2 border border-stone-200/70">
+          <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-stone-300" aria-hidden="true" />
+          <div className="flex items-center gap-2 pl-1 min-w-0">
+            <span className="text-base shrink-0" aria-hidden="true">🥄</span>
+            <span
+              className={`font-semibold text-stone-600 leading-snug ${
+                isPreview ? 'text-[13px]' : 'text-[13px] sm:text-sm'
+              }`}
+            >
+              {dayPrefix}おはし不要（スプーン等）
+            </span>
+          </div>
+          <span className="text-[10px] font-bold text-stone-500 bg-white border border-stone-200/70 px-2 py-0.5 rounded-full shrink-0">
+            もちもの
           </span>
         </div>
       )}
