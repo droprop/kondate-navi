@@ -8,7 +8,7 @@ import SiteFooter from '../components/SiteFooter';
 
 const ARCHIVE_TITLE = `浦安市の給食献立 月別一覧（小学校・中学校の献立予定表）｜${SITE_NAME}`;
 const ARCHIVE_DESC =
-  '浦安市立の小学校（第一調理場・第二調理場）および中学校（第三調理場）の月別給食献立予定表アーカイブです。各月の毎日のメニュー、お箸の要否、栄養価（カロリー・塩分・タンパク質・脂質）、使用食材一覧を確認できます。';
+  '浦安市立の小学校（第一調理場・第二調理場）および中学校（第三調理場）の月別給食献立予定表アーカイブです。各月の毎日のメニュー、お箸の要否、栄養価（カロリー・塩分・たんぱく質・脂質）、使用食材一覧を確認できます。';
 
 export const metadata: Metadata = {
   title: ARCHIVE_TITLE,
@@ -85,7 +85,7 @@ export default function ArchiveIndexPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FFFDF9] text-stone-800 pb-10">
+    <div className="min-h-screen bg-[#FAF6EE] text-stone-800 pb-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}

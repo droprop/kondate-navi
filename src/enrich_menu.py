@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import argparse
 import json
@@ -71,8 +72,12 @@ PROMPT_TEMPLATE = """あなたは、学校給食の献立データを解析し�
 各メニューの先頭に「1つの絵文字 + 半角スペース」を追加してください。
 絵文字は、料理の「主役となる食材」や「最終的な料理の形」を正しく表すものを選びます。以下のルールを厳守してください。
 
-- 【肉・魚は「食材」を最優先】
-「さばのケチャップ揚げ」や「ししゃものスパイシー揚げ」のように、主役が明確な魚や肉の場合、調理法（🍤など）よりも食材の絵文字（🐟、🍖、🍗、🥩、🐖など）を最優先してください。🍤はエビやイカなどの海鮮揚げ物や天ぷらにのみ使用してください。
+- 【食材の動物ではなく「料理の見た目」で選ぶ（超重要）】
+生きた動物・生き物の絵文字（🐖、🐷、🐄、🐮、🐔、🐓、🐑、🐙、🦑、🦐、🦀など）は料理の絵文字として絶対に使用しないでください。
+肉料理は料理の見た目に合わせて 🍖・🍗・🥩・🍲・🍛 を選び、イカ・エビ・ちくわ等の海鮮揚げ物や天ぷらは 🍤 を選んでください。
+焼き魚・揚げ魚などの魚料理は、家庭で肉か魚かを見分けやすくするため 🐟 を使って構いません（ただし「ちくわの天ぷら」のような練り物揚げ物は 🍤 にしてください）。
+- 【料理カテゴリを素直に表す（生の野菜で代用しない）】
+スープ類は生の野菜（🌽、🥕）ではなく 🥣 や 🍲 を、ゼリー・プリン等のデザートは生野菜（🥕）ではなく 🍮 を、たい焼き・大福・白玉などの和菓子は 🥞 ではなく 🍡（合うものがなければ 🍮）を選んでください。
 - 【マイナーな絵文字の使用禁止（超重要）】
 ファラフェル（🧆）やマテ茶（🧉）のような、日本の一般的な食卓で馴染みのないマイナーな絵文字は絶対に使用しないでください。「コロッケ」には主原料のじゃがいも（🥔）や、一般的なおかず（🍽️、🍱）など、誰もがわかる一般的な絵文字を選んでください。
 - 【豆と豆腐（大豆加工品）の区別】
@@ -100,6 +105,61 @@ PROMPT_TEMPLATE = """あなたは、学校給食の献立データを解析し�
 ### 対象のJSONデータ
 {source_json}
 """
+
+
+_NON_EMOJI_RE = re.compile(r"[A-Za-z0-9\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF]")
+_BANNED_LIVE_ANIMAL_EMOJIS = {
+    "🐖", "🐷", "🐄", "🐮", "🐔", "🐓", "🐑", "🐴", "🐙", "🦑", "🦐", "🦀",
+}
+
+
+def normalize_menu_item_emoji(item: str) -> str:
+    """AIが出力した絵文字のうち、生きた動物や料理カテゴリとズレたものを料理の見た目へ補正する。"""
+    is_main = item.startswith("★")
+    body = item[1:].strip() if is_main else item.strip()
+    space_idx = body.find(" ")
+    if space_idx <= 0 or space_idx > 12:
+        return item
+
+    emoji = body[:space_idx]
+    if _NON_EMOJI_RE.search(emoji):
+        return item
+    name = body[space_idx + 1 :].strip()
+    new_emoji = emoji
+
+    if emoji in _BANNED_LIVE_ANIMAL_EMOJIS:
+        if "カレー" in name:
+            new_emoji = "🍛"
+        elif "スープ" in name:
+            new_emoji = "🥣"
+        elif any(k in name for k in ("煮", "ポークビーンズ", "肉じゃが", "シチュー", "汁", "鍋")):
+            new_emoji = "🍲"
+        elif emoji in {"🦑", "🐙", "🦐", "🦀"}:
+            if any(k in name for k in ("揚", "あげ", "フライ", "天ぷら", "唐揚", "から揚")):
+                new_emoji = "🍤"
+            elif any(k in name for k in ("サラダ", "マリネ", "和え", "あえ")):
+                new_emoji = "🥗"
+            else:
+                new_emoji = "🍽️"
+        elif any(k in name for k in ("鶏", "チキン", "とり", "鳥")) or emoji in {"🐔", "🐓"}:
+            new_emoji = "🍗"
+        elif any(k in name for k in ("ハンバーグ", "ステーキ")):
+            new_emoji = "🥩"
+        else:
+            new_emoji = "🍖"
+    elif emoji == "🥞" and any(k in name for k in ("たいやき", "たい焼き")):
+        new_emoji = "🍡"
+    elif emoji == "🐟" and "ちくわ" in name and any(k in name for k in ("天ぷら", "揚", "あげ", "フライ")):
+        new_emoji = "🍤"
+    elif emoji == "🥕" and "ゼリー" in name:
+        new_emoji = "🍮"
+    elif emoji in {"🌽", "🥕"} and "スープ" in name:
+        new_emoji = "🥣"
+
+    if new_emoji == emoji:
+        return item
+    prefix = "★" if is_main else ""
+    return f"{prefix}{new_emoji} {name}"
 
 
 def enrich_json(client, model_name: str, source_json_str: str) -> str:
@@ -222,7 +282,10 @@ def main():
             for daily in raw_data.get("daily_menus", []):
                 d = daily.get("date")
                 if d in enriched_items_by_date:
-                    daily["menu_items"] = enriched_items_by_date[d]
+                    daily["menu_items"] = [
+                        normalize_menu_item_emoji(item)
+                        for item in enriched_items_by_date[d]
+                    ]
 
             with open(out_path, "w", encoding="utf-8") as f:
                 json.dump(raw_data, f, ensure_ascii=False, indent=2)

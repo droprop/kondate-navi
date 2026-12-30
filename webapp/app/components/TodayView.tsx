@@ -150,14 +150,14 @@ export default function TodayView({
     : null;
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-3">
       {/* 日付ナビゲーション（2段横並びコンパクト） */}
-      <div className="flex items-center justify-between px-1">
+      <div className="flex items-center justify-between">
         <button
           type="button"
           onClick={onPrevDay}
           aria-label="前の日へ"
-          className="p-2 text-orange-500 active:scale-95 transition hover:bg-orange-50 rounded-full"
+          className="w-11 h-11 flex items-center justify-center text-stone-400 hover:bg-stone-200/50 active:text-orange-600 active:scale-95 transition rounded-full"
         >
           <ChevronLeft size={24} />
         </button>
@@ -168,12 +168,12 @@ export default function TodayView({
           <div className="flex items-center justify-center gap-1.5 mb-1">
             <div
               suppressHydrationWarning
-              className="font-en text-[11px] font-black text-stone-500 uppercase tracking-widest leading-none"
+              className="font-en text-[11px] font-bold text-stone-500 tracking-wider leading-none tabular-nums"
             >
               {currentDate.getFullYear()} / {currentDate.getMonth() + 1}
             </div>
             {relativeLabel && (
-              <span className="text-[10px] font-bold px-1.5 py-px rounded-full leading-tight bg-orange-100 text-orange-700">
+              <span className="text-[10px] font-bold px-1.5 py-px rounded-full leading-tight bg-orange-100 text-orange-800">
                 {relativeLabel}
               </span>
             )}
@@ -181,7 +181,7 @@ export default function TodayView({
           <div className="flex items-baseline gap-0.5">
             <div
               suppressHydrationWarning
-              className="font-en text-[30px] font-black text-stone-800 tracking-tighter leading-none"
+              className="font-en text-[30px] font-black text-stone-800 tracking-tight leading-none tabular-nums"
             >
               {currentDate.getDate()}
             </div>
@@ -204,7 +204,7 @@ export default function TodayView({
           type="button"
           onClick={onNextDay}
           aria-label="次の日へ"
-          className="p-2 text-orange-500 active:scale-95 transition hover:bg-orange-50 rounded-full"
+          className="w-11 h-11 flex items-center justify-center text-stone-400 hover:bg-stone-200/50 active:text-orange-600 active:scale-95 transition rounded-full"
         >
           <ChevronRight size={24} />
         </button>
@@ -232,11 +232,11 @@ export default function TodayView({
               onToggleFavorite={onToggleFavorite}
             />
           ) : loading ? (
-            <div className="space-y-4" aria-busy="true" aria-label="献立データを読み込み中">
-              <div className="h-11 bg-stone-100 rounded-2xl animate-pulse" />
-              <div className="h-64 bg-stone-100 rounded-3xl animate-pulse" />
-              <div className="h-16 bg-stone-100 rounded-2xl animate-pulse" />
-              <div className="h-40 bg-stone-100 rounded-3xl animate-pulse" />
+            <div className="space-y-3" aria-busy="true" aria-label="献立データを読み込み中">
+              <div className="h-60 bg-stone-200/60 rounded-[20px] animate-pulse" />
+              <div className="h-24 bg-amber-100/70 rounded-[20px] animate-pulse" />
+              <div className="h-16 bg-stone-200/60 rounded-[20px] animate-pulse" />
+              <div className="h-40 bg-stone-200/60 rounded-[20px] animate-pulse" />
             </div>
           ) : isError ? (
             <div className="py-16 px-4 text-center text-stone-600 flex flex-col items-center justify-center space-y-4">

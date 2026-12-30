@@ -60,7 +60,7 @@ export default function ArchiveMenuArticle({
           <strong className="text-stone-700">{menu.nutrition?.energy_kcal ?? '-'}kcal</strong>
         </span>
         <span>
-          タンパク質:{' '}
+          たんぱく質:{' '}
           <strong className="text-stone-700">{menu.nutrition?.protein_g ?? '-'}g</strong>
         </span>
         <span>

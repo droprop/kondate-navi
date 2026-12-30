@@ -101,7 +101,7 @@ export default async function ArchiveMonthPage({ params }: PageProps) {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FFFDF9] text-stone-800 pb-10">
+    <div className="min-h-screen bg-[#FAF6EE] text-stone-800 pb-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}

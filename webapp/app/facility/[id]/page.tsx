@@ -109,7 +109,7 @@ export default async function FacilityPage({ params }: PageProps) {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FFFDF9] text-stone-800 pb-10">
+    <div className="min-h-screen bg-[#FAF6EE] text-stone-800 pb-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
@@ -226,7 +226,7 @@ export default async function FacilityPage({ params }: PageProps) {
             )}
 
             {stats.avgNutrition && (
-              <div className="bg-[#FFFDF9] rounded-2xl p-3 border border-stone-100 space-y-1.5">
+              <div className="bg-[#FAF6EE]/70 rounded-2xl p-3 border border-stone-200/60 space-y-1.5">
                 <p className="text-[11px] font-bold text-stone-500 text-center">
                   {ymLabel}の1日あたり平均栄養価（{facility.plainName}）
                 </p>
@@ -245,7 +245,7 @@ export default async function FacilityPage({ params }: PageProps) {
                       color: 'text-stone-700',
                     },
                     {
-                      label: 'タンパク質',
+                      label: 'たんぱく質',
                       val: stats.avgNutrition.proteinG,
                       unit: 'g',
                       color: 'text-stone-700',

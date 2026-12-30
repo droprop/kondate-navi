@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen bg-[#FFFDF9] text-stone-800 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#FAF6EE] text-stone-800 flex items-center justify-center p-4">
       <main className="max-w-md w-full bg-white rounded-3xl border border-stone-100 shadow-sm p-6 text-center space-y-4">
         <div className="w-14 h-14 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto">
           <UtensilsCrossed size={28} />

@@ -210,12 +210,12 @@ const FEATURE_ITEMS = [
     desc: '毎月公開される献立予定表PDFを探して拡大する必要はありません。選んだ学校の献立がすぐに開きます。',
   },
   {
-    title: 'お箸が必要な日を大きくお知らせ',
-    desc: '献立表のお箸マークを自動で判定し、「今日はおはしを持っていこう！」と分かりやすく表示します。',
+    title: 'お箸が必要な日をひと目で確認',
+    desc: '献立表のお箸マークを自動で判定し、献立カード上に「おはしあり／おはし不要」と分かりやすく表示します。',
   },
   {
     title: '栄養価と三色食品群で夕飯づくりの参考に',
-    desc: 'カロリー・塩分・タンパク質・脂質と、赤・黄・緑の食材がわかるため、夕食の献立決めにも役立ちます。',
+    desc: 'カロリー・塩分・たんぱく質・脂質と、赤・黄・緑の食材がわかるため、夕食の献立決めにも役立ちます。',
   },
 ] as const;
 
@@ -943,9 +943,9 @@ export default function HomeClient({
   const closeInstall = useCallback(() => setIsInstallModalOpen(false), []);
 
   return (
-    <div className="min-h-screen bg-[#FFFDF9] font-sans text-stone-800 pb-10 selection:bg-orange-200">
+    <div className="min-h-screen bg-[#FAF6EE] font-sans text-stone-800 pb-10 selection:bg-orange-200">
       {/* ヘッダー */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-stone-100 px-3 sm:px-4 py-2.5 sticky top-0 z-30 shadow-sm">
+      <header className="bg-white/95 backdrop-blur-md border-b border-stone-200/70 px-3 sm:px-4 py-2.5 sticky top-0 z-30">
         <div className="max-w-md mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <div className="bg-orange-100 p-1.5 rounded-lg text-orange-600 shrink-0">
@@ -1020,12 +1020,12 @@ export default function HomeClient({
         )}
 
         {/* タブ */}
-        <div className="flex bg-stone-100 p-1 rounded-2xl shadow-inner">
+        <div className="flex bg-stone-200/55 p-1 rounded-[14px]">
           <button
             type="button"
             onClick={handleTodayTabClick}
-            className={`flex-1 py-1.5 rounded-xl text-sm font-bold transition-all ${
-              viewMode === 'today' ? 'bg-white text-orange-600 shadow-sm' : 'text-stone-600'
+            className={`flex-1 py-1.5 rounded-[10px] text-sm font-bold transition-all ${
+              viewMode === 'today' ? 'bg-white text-orange-700 shadow-sm' : 'text-stone-500'
             }`}
           >
             今日
@@ -1033,8 +1033,8 @@ export default function HomeClient({
           <button
             type="button"
             onClick={() => changeView('calendar')}
-            className={`flex-1 py-1.5 rounded-xl text-sm font-bold transition-all ${
-              viewMode === 'calendar' ? 'bg-white text-orange-600 shadow-sm' : 'text-stone-600'
+            className={`flex-1 py-1.5 rounded-[10px] text-sm font-bold transition-all ${
+              viewMode === 'calendar' ? 'bg-white text-orange-700 shadow-sm' : 'text-stone-500'
             }`}
           >
             一覧

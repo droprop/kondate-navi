@@ -5,7 +5,7 @@
 /* このアプリはライトテーマ専用（ダークモード端末でも overscroll 等が黒くならないように宣言） */
 :root {
   color-scheme: light;
-  --background: #FFFDF9; /* 温かみのある紙色（page.tsx の bg と統一） */
+  --background: #FAF6EE; /* 温かみのある紙色（page.tsx の bg と統一） */
   --foreground: #292524; /* stone-800 */
 }
 
