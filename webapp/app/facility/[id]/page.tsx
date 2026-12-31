@@ -115,7 +115,7 @@ export default async function FacilityPage({ params }: PageProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      <header className="bg-white/95 backdrop-blur-md border-b border-stone-100 px-4 py-2.5 sticky top-0 z-30 shadow-sm">
+      <header className="bg-white/95 backdrop-blur-md border-b border-stone-200/70 px-4 py-2.5 sticky top-0 z-30">
         <div className="max-w-md mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Link
@@ -233,36 +233,32 @@ export default async function FacilityPage({ params }: PageProps) {
                 <div className="flex items-center justify-between gap-1">
                   {[
                     {
-                      label: '平均エネルギー',
-                      val: stats.avgNutrition.energyKcal,
+                      label: 'エネルギー',
+                      val: Math.round(stats.avgNutrition.energyKcal),
                       unit: 'kcal',
-                      color: 'text-orange-500',
                     },
                     {
-                      label: '平均塩分',
-                      val: stats.avgNutrition.saltG,
+                      label: '塩分',
+                      val: stats.avgNutrition.saltG.toFixed(1),
                       unit: 'g',
-                      color: 'text-stone-700',
                     },
                     {
                       label: 'たんぱく質',
-                      val: stats.avgNutrition.proteinG,
+                      val: stats.avgNutrition.proteinG.toFixed(1),
                       unit: 'g',
-                      color: 'text-stone-700',
                     },
                     {
                       label: '脂質',
-                      val: stats.avgNutrition.fatG,
+                      val: stats.avgNutrition.fatG.toFixed(1),
                       unit: 'g',
-                      color: 'text-stone-700',
                     },
                   ].map((n) => (
                     <div key={n.label} className="flex flex-col items-center flex-1">
                       <span className="text-[10px] font-medium text-stone-500 whitespace-nowrap">
                         {n.label}
                       </span>
-                      <span className={`font-en text-sm font-medium ${n.color}`}>
-                        {n.val} <small className="text-[10px] font-normal">{n.unit}</small>
+                      <span className="font-en text-sm font-semibold text-stone-800 tabular-nums">
+                        {n.val} <small className="text-[10px] font-normal text-stone-500">{n.unit}</small>
                       </span>
                     </div>
                   ))}

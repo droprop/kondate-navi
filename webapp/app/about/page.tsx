@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 const FAQ: { q: string; a: string }[] = [
   {
     q: 'お箸が必要な日はどうすればわかりますか？',
-    a: '献立表にお箸のマークがある日は、その日の画面の一番上に「今日はおはしを持っていこう！」と表示されます。マークがない日は「今日はおはしいらないよ（スプーン等）」と表示されます。月の一覧画面でも、お箸が必要な日には箸のアイコンが付きます。',
+    a: '献立表にお箸のマークがある日は、献立カードの右上に「おはし持参」と表示されます。マークがない日は「おはし不要」と表示されます。月の一覧画面でも、お箸が必要な日には箸のアイコンが付きます。',
   },
   {
     q: '献立はいつ更新されますか？',
@@ -56,7 +56,7 @@ const FAQ: { q: string; a: string }[] = [
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="bg-white rounded-3xl border border-stone-100 shadow-sm px-5 py-5 space-y-3">
+    <section className="bg-white rounded-[20px] border border-stone-200/75 shadow-sm px-5 py-5 space-y-3">
       <h2 className="text-base font-bold text-stone-800 tracking-tight border-b border-stone-100 pb-2">
         {title}
       </h2>
@@ -118,7 +118,7 @@ export default function AboutPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <header className="bg-white/95 backdrop-blur-md border-b border-stone-100 px-4 py-2.5 sticky top-0 z-30 shadow-sm">
+      <header className="bg-white/95 backdrop-blur-md border-b border-stone-200/70 px-4 py-2.5 sticky top-0 z-30">
         <div className="max-w-md mx-auto flex items-center gap-2">
           <Link
             href="/"
@@ -193,7 +193,7 @@ export default function AboutPage() {
           <p>
             <strong className="text-stone-700">4. ホーム画面に追加する</strong>
             <br />
-            ブラウザの「ホーム画面に追加」を行うと、アプリのアイコンから全画面で開けるようになります。iPhoneは共有ボタンから、Androidはメニューから追加できます。ホーム画面から開くと、好きな料理を登録できる「お気に入りメニュー」機能も使えるようになります。
+            ブラウザの「ホーム画面に追加」を行うと、アプリのアイコンから全画面で開けるようになります。iPhoneは共有ボタンから、Androidはメニューから追加できます。ホーム画面から開くと、好きな料理を登録できる「お気に入りメニュー」や「朝・夕の通知」機能も使えるようになります。
           </p>
         </Card>
 

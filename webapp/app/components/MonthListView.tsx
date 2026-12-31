@@ -77,23 +77,23 @@ export default function MonthListView({
   return (
     <div className="space-y-4">
       {/* 月ナビゲーション */}
-      <div className="flex items-center justify-between px-2 bg-stone-50/50 py-2 rounded-2xl border border-stone-100">
+      <div className="flex items-center justify-between px-1.5 bg-white/85 py-1.5 rounded-[20px] border border-stone-200/75">
         <button
           type="button"
           onClick={onPrevMonth}
           aria-label="前の月へ"
-          className="p-2 text-orange-500 active:scale-95 transition hover:bg-orange-50 rounded-xl"
+          className="w-11 h-11 flex items-center justify-center text-stone-400 hover:bg-stone-200/50 active:text-orange-600 active:scale-95 transition rounded-full"
         >
           <ChevronLeft size={24} />
         </button>
-        <h3 className="text-lg font-black text-stone-700 tracking-tight flex items-center gap-2">
+        <h3 className="text-lg font-black text-stone-800 tracking-tight flex items-center gap-2 tabular-nums">
           {year}年 {month + 1}月
         </h3>
         <button
           type="button"
           onClick={onNextMonth}
           aria-label="次の月へ"
-          className="p-2 text-orange-500 active:scale-95 transition hover:bg-orange-50 rounded-xl"
+          className="w-11 h-11 flex items-center justify-center text-stone-400 hover:bg-stone-200/50 active:text-orange-600 active:scale-95 transition rounded-full"
         >
           <ChevronRight size={24} />
         </button>
@@ -113,8 +113,8 @@ export default function MonthListView({
                   onClick={() => onSelectDate(m.date)}
                   className={`p-4 rounded-2xl flex items-center gap-4 text-left shadow-sm active:scale-[0.98] active:bg-orange-50 transition-all group border ${
                     isToday
-                      ? 'bg-orange-50/60 border-orange-200 ring-2 ring-orange-200'
-                      : 'bg-white border-stone-50'
+                      ? 'bg-orange-50/70 border-orange-200 ring-2 ring-orange-200'
+                      : 'bg-white border-stone-200/75'
                   }`}
                 >
                   <div className="w-10 text-center shrink-0">

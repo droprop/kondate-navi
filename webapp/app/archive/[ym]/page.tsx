@@ -107,7 +107,7 @@ export default async function ArchiveMonthPage({ params }: PageProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      <header className="bg-white/95 backdrop-blur-md border-b border-stone-100 px-4 py-2.5 sticky top-0 z-30 shadow-sm">
+      <header className="bg-white/95 backdrop-blur-md border-b border-stone-200/70 px-4 py-2.5 sticky top-0 z-30">
         <div className="max-w-md mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
             <Link

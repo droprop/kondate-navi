@@ -103,7 +103,7 @@ export default function MenuDetailCard({
               {menu.needs_chopsticks ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-50 border border-orange-200/80 text-[11px] font-bold text-orange-700 leading-snug">
                   <span className="text-[13px] leading-none" aria-hidden="true">🥢</span>
-                  <span>おはしあり</span>
+                  <span>おはし持参</span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-stone-100 text-[11px] font-medium text-stone-500 leading-snug">

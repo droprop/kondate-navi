@@ -211,7 +211,7 @@ const FEATURE_ITEMS = [
   },
   {
     title: 'お箸が必要な日をひと目で確認',
-    desc: '献立表のお箸マークを自動で判定し、献立カード上に「おはしあり／おはし不要」と分かりやすく表示します。',
+    desc: '献立表のお箸マークを自動で判定し、献立カード上に「おはし持参／おはし不要」と分かりやすく表示します。',
   },
   {
     title: '栄養価と三色食品群で夕飯づくりの参考に',
@@ -989,7 +989,7 @@ export default function HomeClient({
       <main className="max-w-md mx-auto p-3 sm:p-4 space-y-3.5">
         {/* 学校未選択時のプロンプト（従来の洗練されたファーストビューカード） */}
         {!selectedSchool && (
-          <div className="initial-guide-only bg-white rounded-3xl p-8 text-center shadow-sm border border-orange-100 space-y-4">
+          <div className="initial-guide-only bg-white rounded-[20px] p-8 text-center shadow-sm border border-stone-200/75 space-y-4">
             <div className="w-28 h-28 rounded-2xl overflow-hidden shadow-sm border border-orange-100 mx-auto bg-orange-50">
               {/* 静的export(images.unoptimized)環境でnext/imageの不要なpreloadとランタイムを省き、軽量WebPを直接配信 */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1004,8 +1004,8 @@ export default function HomeClient({
               />
             </div>
             <div className="space-y-2">
-              <h2 className="text-lg font-bold text-stone-700">通っている学校を選んでね！</h2>
-              <p className="text-sm text-stone-500 px-4 leading-relaxed">
+              <h2 className="text-lg font-bold text-stone-800">お子さんの学校を選んでください</h2>
+              <p className="text-sm text-stone-500 px-2 leading-relaxed">
                 学校を選ぶと、今日・明日の給食や今月の献立を確認できます。
               </p>
             </div>
@@ -1085,7 +1085,7 @@ export default function HomeClient({
             {/* 1. 実際の献立表示イメージ（実データ連動ショーケース） */}
             <section
               aria-label="こんだてボードの表示イメージと献立例"
-              className="bg-white rounded-3xl p-5 border border-stone-100 shadow-sm space-y-4"
+              className="bg-white rounded-[20px] p-5 border border-stone-200/75 shadow-sm space-y-4"
             >
               <div className="space-y-1.5">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-orange-50 border border-orange-100 text-orange-600 text-[11px] font-bold">
@@ -1126,7 +1126,11 @@ export default function HomeClient({
                 return (
                   <div
                     key={sample.facilityName}
-                    className={isVisible ? 'space-y-3.5' : 'hidden'}
+                    className={
+                      isVisible
+                        ? 'space-y-3 rounded-2xl bg-[#FAF6EE] p-3 border border-stone-200/70'
+                        : 'hidden'
+                    }
                   >
                     <div className="flex items-center justify-between px-1">
                       <span className="text-xs font-bold text-stone-600">

@@ -25,12 +25,12 @@ export default function ArchiveMenuArticle({
           {month}月{menu.date}日（{menu.day_of_week}）
         </h3>
         {menu.needs_chopsticks ? (
-          <span className="text-[11px] font-bold text-orange-700 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-full">
-            🥢 お箸が必要
+          <span className="text-[11px] font-bold text-orange-700 bg-orange-50 border border-orange-200/80 px-2.5 py-0.5 rounded-full">
+            🥢 おはし持参
           </span>
         ) : (
-          <span className="text-[11px] font-medium text-stone-500 bg-stone-50 px-2 py-0.5 rounded-full">
-            🥄 スプーン等
+          <span className="text-[11px] font-medium text-stone-500 bg-stone-100 px-2.5 py-0.5 rounded-full">
+            🥄 おはし不要
           </span>
         )}
       </div>
@@ -54,20 +54,30 @@ export default function ArchiveMenuArticle({
         })}
       </ul>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone-500">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone-500 tabular-nums">
         <span>
           エネルギー:{' '}
-          <strong className="text-stone-700">{menu.nutrition?.energy_kcal ?? '-'}kcal</strong>
+          <strong className="text-stone-700">
+            {menu.nutrition?.energy_kcal != null ? Math.round(menu.nutrition.energy_kcal) : '-'}kcal
+          </strong>
         </span>
         <span>
           たんぱく質:{' '}
-          <strong className="text-stone-700">{menu.nutrition?.protein_g ?? '-'}g</strong>
+          <strong className="text-stone-700">
+            {menu.nutrition?.protein_g != null ? menu.nutrition.protein_g.toFixed(1) : '-'}g
+          </strong>
         </span>
         <span>
-          脂質: <strong className="text-stone-700">{menu.nutrition?.fat_g ?? '-'}g</strong>
+          脂質:{' '}
+          <strong className="text-stone-700">
+            {menu.nutrition?.fat_g != null ? menu.nutrition.fat_g.toFixed(1) : '-'}g
+          </strong>
         </span>
         <span>
-          塩分: <strong className="text-stone-700">{menu.nutrition?.salt_g ?? '-'}g</strong>
+          塩分:{' '}
+          <strong className="text-stone-700">
+            {menu.nutrition?.salt_g != null ? menu.nutrition.salt_g.toFixed(1) : '-'}g
+          </strong>
         </span>
       </div>
 
